@@ -71,6 +71,8 @@ $env:NEXT_PUBLIC_SITE_URL="https://your-domain.com"; npm run build
 
 `next.config.ts` sets `output: "export"`, so `npm run build` produces a fully static site in `out/` that any static host can serve. The site uses trailing slashes (`/editor/` maps to `/editor/index.html`), so no rewrites are needed.
 
+`scripts/fix-export.mjs` runs after every build (npm `postbuild`). Next.js 16 writes the per-segment link-prefetch files into nested folders when the build runs on Windows, which makes in-site link clicks request files that are not there. The script renames them to the file names the browser asks for. It does nothing on macOS and Linux, where the export is already correct.
+
 ### Vercel
 
 1. Import the repository in Vercel. The Next.js preset is detected automatically.
