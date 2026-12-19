@@ -177,12 +177,12 @@ const initialColumns = (ds: Dataset, columnId?: string) =>
 const scope = (ds: Dataset, ids: string[]) => (ids.length === ds.columns.length ? ("all" as const) : ids);
 
 const Before = ({ children }: { children: ReactNode }) => (
-  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs whitespace-pre text-muted-foreground line-through decoration-muted-foreground/40">
+  <code className="max-w-full min-w-0 overflow-hidden rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-ellipsis whitespace-pre text-muted-foreground line-through decoration-muted-foreground/40">
     {children}
   </code>
 );
 const After = ({ children }: { children: ReactNode }) => (
-  <code className="rounded bg-brand-soft px-1.5 py-0.5 font-mono text-xs whitespace-pre text-foreground">{children}</code>
+  <code className="max-w-full min-w-0 overflow-hidden rounded bg-brand-soft px-1.5 py-0.5 font-mono text-xs text-ellipsis whitespace-pre text-foreground">{children}</code>
 );
 
 /* ------------------------------------------------------------------------ */
