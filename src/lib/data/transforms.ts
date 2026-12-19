@@ -149,7 +149,10 @@ export interface FilterOptions {
 }
 
 export function toNumber(v: string): number | null {
-  const s = v.trim().replace(/[\s,$€£¥%]/g, "");
+  let s = v.trim().replace(/[\s$€£¥%]/g, "");
+  // A comma followed by one, two or four and more digits is a decimal comma (9,99 or 1.234,56); 1,200 stays a thousand.
+  if (/^[-+]?(\d+,(\d{1,2}|\d{4,})|0,\d+|\d{1,3}(\.\d{3})+,\d+)$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
   if (s === "" || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
@@ -337,7 +340,9 @@ export interface TrimOptions {
   removeInvisible: boolean;
 }
 
-const INVISIBLE_RE = /[​-‍⁠﻿­]/g;
+// Zero-width space, word joiner, BOM and soft hyphen. Not the zero-width joiner and non-joiner:
+// they hold emoji such as the family emoji together and separate letters in Persian and Indic words.
+const INVISIBLE_RE = /[\u200B\u2060\uFEFF\u00AD]/g;
 
 export function trimWhitespace(ds: Dataset, o: TrimOptions): TransformResult {
   const { dataset, changed } = mapCells(ds, o.columnIds, (v) => {
@@ -361,7 +366,8 @@ export const CASE_LABELS: Record<CaseMode, string> = {
 };
 
 export function toTitleCase(s: string): string {
-  return s.toLowerCase().replace(/\p{L}[\p{L}\p{M}'’]*/gu, (w) => w.charAt(0).toUpperCase() + w.slice(1));
+  // A word that starts with a digit keeps its letters as they are: 21st, not 21St.
+  return s.toLowerCase().replace(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’]*/gu, (w) => (/^\p{L}/u.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : w));
 }
 
 export function toSentenceCase(s: string): string {

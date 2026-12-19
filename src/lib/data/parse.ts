@@ -92,6 +92,9 @@ export function datasetFromMatrix(matrix: string[][]): Dataset {
 
 function decodeText(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
+  // Excel's "Unicode Text" export is UTF-16 with a byte-order mark; read it before the binary sniff sees its NUL bytes.
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
   // Quick binary sniff: NUL bytes almost never appear in real text files.
   const sample = bytes.subarray(0, Math.min(bytes.length, 8000));
   let nul = 0;
@@ -112,11 +115,16 @@ function decodeText(buffer: ArrayBuffer): string {
 
 export function parseCsvText(text: string, delimiterHint?: string): { dataset: Dataset; delimiter: string } {
   if (text.trim() === "") throw new FileParseError("The file is empty.");
+  // Guess the delimiter with empty lines skipped: a trailing or blank line otherwise drags the guess for a
+  // two-column tab or semicolon file back to a comma.
+  const delimiter =
+    delimiterHint ??
+    Papa.parse<string[]>(text, { preview: 50, skipEmptyLines: true, delimitersToGuess: [",", ";", "\t", "|"] }).meta.delimiter;
   const result = Papa.parse<string[]>(text, {
     header: false,
     dynamicTyping: false, // keep every value as text, so leading zeros survive
     skipEmptyLines: false,
-    delimiter: delimiterHint ?? "",
+    delimiter,
     delimitersToGuess: [",", ";", "\t", "|"],
   });
   const fatal = result.errors.find((e) => e.type === "Quotes" && result.data.length <= 1);
@@ -141,7 +149,8 @@ function cellToString(cell: XLSX.CellObject | undefined): string {
       const fmt = typeof cell.z === "string" ? cell.z : "General";
       // For plain integers in the General format, the raw value is the most
       // faithful text (formatted text may switch to scientific notation).
-      if (fmt === "General" && Number.isInteger(v)) return String(v);
+      // The same holds for decimals: the display text is cut to 11 characters (40.712775897 shows as 40.7127759).
+      if (fmt === "General") return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(15)));
       // Custom formats such as "00000" exist to show leading zeros: keep them.
       return cell.w ?? String(v);
     }
@@ -171,7 +180,7 @@ export function sheetToDataset(workbook: XLSX.WorkBook, sheetName: string): Data
 export function parseWorkbookBuffer(buffer: ArrayBuffer): { workbook: XLSX.WorkBook; sheetNames: string[] } {
   let workbook: XLSX.WorkBook;
   try {
-    workbook = XLSX.read(buffer, { type: "array", cellDates: true, cellNF: true, cellText: true, dense: false });
+    workbook = XLSX.read(buffer, { type: "array", cellDates: true, cellNF: true, cellText: true, dense: false, dateNF: "yyyy-mm-dd" });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/password|encrypt/i.test(msg)) {

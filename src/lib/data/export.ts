@@ -26,7 +26,8 @@ export function toCsv(ds: Dataset, o: CsvExportOptions): string {
   return (o.bom ? "﻿" : "") + csv;
 }
 
-const SAFE_NUMBER_RE = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
+// Only values that survive the trip: 1.10 would come back as 1.1, and a 12-digit phone number would show as 4.47911E+11.
+const SAFE_NUMBER_RE = /^-?(0|[1-9]\d{0,10})(\.\d*[1-9])?$/;
 
 export function isSafeNumber(v: string): boolean {
   if (!SAFE_NUMBER_RE.test(v)) return false;

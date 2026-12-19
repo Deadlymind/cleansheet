@@ -128,8 +128,20 @@ export function Editor() {
             description: `${parsed.dataset.rows.length.toLocaleString()} rows × ${parsed.dataset.columns.length} columns`,
           });
         } else {
-          const first = parsed.sheetNames[0];
-          const ds = sheetToDataset(parsed.workbook, first);
+          // Open the first sheet that has data: a cover sheet with only blank cells must not block the file.
+          let first = parsed.sheetNames[0];
+          let ds: ReturnType<typeof sheetToDataset> | null = null;
+          let firstError: unknown = null;
+          for (const name of parsed.sheetNames) {
+            try {
+              ds = sheetToDataset(parsed.workbook, name);
+              first = name;
+              break;
+            } catch (err) {
+              firstError ??= err;
+            }
+          }
+          if (!ds) throw firstError;
           workbookRef.current = parsed.workbook;
           dispatch({ type: "load", source, dataset: ds, sheetNames: parsed.sheetNames, activeSheet: first });
           toast.success(`Opened ${file.name}`, {
