@@ -36,8 +36,11 @@ export function isSafeNumber(v: string): boolean {
 
 export function toWorkbook(ds: Dataset, o: XlsxExportOptions): XLSX.WorkBook {
   const aoa: (string | number)[][] = [ds.columns.map((c) => c.name)];
+  // A column with one ID-like value (leading zero, "+", 12 or more digits) stays text in every row, so ZIP
+  // and phone columns are not half numbers and half text.
+  const textCols = ds.columns.map((_, c) => o.detectNumbers && ds.rows.some((r) => /^(0\d+|\+\d+|\d{12,})$/.test(r[c])));
   for (const row of ds.rows) {
-    aoa.push(o.detectNumbers ? row.map((v) => (isSafeNumber(v) ? Number(v) : v)) : row.slice());
+    aoa.push(o.detectNumbers ? row.map((v, c) => (!textCols[c] && isSafeNumber(v) ? Number(v) : v)) : row.slice());
   }
   const sheet = XLSX.utils.aoa_to_sheet(aoa);
   // Size columns to their content (capped) so the file opens readable.

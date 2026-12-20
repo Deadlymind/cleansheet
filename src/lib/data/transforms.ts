@@ -407,7 +407,14 @@ export function buildFindRegex(o: Pick<FindReplaceOptions, "find" | "matchCase" 
   const source = o.useRegex ? o.find : escapeRegExp(o.find);
   try {
     const body = o.wholeCell ? `^(?:${source})$` : source;
-    return new RegExp(body, o.matchCase ? "gu" : "giu");
+    const flags = o.matchCase ? "g" : "gi";
+    try {
+      return new RegExp(body, flags + "u");
+    } catch (err) {
+      // The u flag rejects escapes such as \- and \@ that are fine in an ordinary pattern.
+      if (!o.useRegex) throw err;
+      return new RegExp(body, flags);
+    }
   } catch (err) {
     return `Invalid regular expression: ${err instanceof Error ? err.message : String(err)}`;
   }

@@ -160,7 +160,10 @@ export function DataGrid(props: DataGridProps) {
               )}
               style={{ width: widths[c] }}
               title={row[c].length > 30 ? row[c] : undefined}
-              onDoubleClick={() => setEditing({ row: r, columnId: col.id, value: row[c] })}
+              onDoubleClick={() => {
+                // Not while this cell is being edited: a double-click to select a word threw away what was typed.
+                if (!isEditing) setEditing({ row: r, columnId: col.id, value: row[c] });
+              }}
             >
               {isEditing ? (
                 <input

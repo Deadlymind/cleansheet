@@ -114,6 +114,15 @@ function decodeText(buffer: ArrayBuffer): string {
 }
 
 export function parseCsvText(text: string, delimiterHint?: string): { dataset: Dataset; delimiter: string } {
+  // One row ending for the whole file: PapaParse picks a single style, so a file that mixes CRLF and LF had
+  // its rows fused together.
+  text = text.replace(/\r\n?/g, "\n");
+  // Excel's "sep=;" first line names the delimiter; it is not data.
+  const sep = /^sep=(.)\n/i.exec(text);
+  if (sep) {
+    text = text.slice(sep[0].length);
+    delimiterHint ??= sep[1];
+  }
   if (text.trim() === "") throw new FileParseError("The file is empty.");
   // Guess the delimiter with empty lines skipped: a trailing or blank line otherwise drags the guess for a
   // two-column tab or semicolon file back to a comma.
@@ -143,6 +152,9 @@ function cellToString(cell: XLSX.CellObject | undefined): string {
     case "e":
       return cell.w ?? "";
     case "d":
+      // Excel's default date-time format shows a two-digit year in US order; write it as ISO, like the
+      // date-only default.
+      if (cell.z === "m/d/yy h:mm" && cell.v instanceof Date) return XLSX.SSF.format("yyyy-mm-dd hh:mm", cell.v);
       return cell.w ?? (cell.v instanceof Date ? cell.v.toISOString().slice(0, 10) : String(cell.v));
     case "n": {
       const v = cell.v as number;

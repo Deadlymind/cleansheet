@@ -499,7 +499,8 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
   const [matchCase, setMatchCase] = useState(false);
   const [mode, setMode] = useState<"keep" | "remove">("keep");
 
-  const distinct = useMemo(() => distinctValues(dataset, col, 2000), [dataset, col]);
+  // All of them: with a cap, search could not find a value past it and "Select all" dropped the rows beyond it.
+  const distinct = useMemo(() => distinctValues(dataset, col, Infinity), [dataset, col]);
   const visibleValues = query ? distinct.filter((d) => d.value.toLowerCase().includes(query.toLowerCase())) : distinct;
   const opts = useMemo(
     () => ({ columnId: col, operator, value, values, matchCase: operator === "inList" ? true : matchCase, mode }),
@@ -581,7 +582,7 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
           <div className="rounded-lg border">
             <div className="relative border-b p-2">
               <Search className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search values" aria-label="Search values" className="h-8 pl-7" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search values" aria-label="Search values" className="h-8 pl-7" />
             </div>
             <div className="max-h-52 overflow-y-auto p-1">
               {visibleValues.slice(0, 500).map((d) => (

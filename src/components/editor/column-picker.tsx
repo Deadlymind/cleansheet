@@ -49,6 +49,7 @@ export function ColumnPicker({
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
                 placeholder="Search columns"
                 aria-label="Search columns"
                 className="h-7 pl-7 text-xs"
