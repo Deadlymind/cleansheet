@@ -1,5 +1,7 @@
 # CleanSheet
 
+**Live site: [cleansheet.deadlymind.com](https://cleansheet.deadlymind.com)**
+
 A free online CSV and Excel cleaner that runs entirely in the browser. There is no backend, database, authentication or paid API: files are parsed, cleaned and exported on the user's device.
 
 ## Features
