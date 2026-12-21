@@ -76,20 +76,20 @@ function MiniTable({ rows, tone }: { rows: string[][]; tone: "before" | "after" 
         </span>
       </div>
       <table className="w-full table-fixed">
-        <thead className="text-left text-muted-foreground">
+        <thead className="text-start text-muted-foreground">
           <tr className="border-b">
             {["First", "Last", "Phone", "ID"].map((h) => (
-              <th key={h} className="px-3 py-1.5 font-medium">
+              <th key={h} className="break-words px-3 py-1.5 font-medium">
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="font-mono">
+        <tbody translate="no" className="font-mono">
           {rows.map((r, i) => (
             <tr key={i} className="border-b last:border-0">
               {r.map((v, j) => (
-                <td key={j} className="truncate px-3 py-1.5 whitespace-pre">
+                <td key={j} dir="ltr" className="truncate px-3 py-1.5 whitespace-pre">
                   {v === "" ? <span className="text-muted-foreground/40">—</span> : v}
                 </td>
               ))}

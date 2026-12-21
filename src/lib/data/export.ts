@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import type { Dataset } from "./types";
@@ -56,11 +57,11 @@ export function toWorkbook(ds: Dataset, o: XlsxExportOptions): XLSX.WorkBook {
 
 export function sanitizeSheetName(name: string): string {
   const cleaned = name.replace(/[\\/?*[\]:]/g, " ").trim().slice(0, 31);
-  return cleaned || "Sheet1";
+  return cleaned || t("Sheet1");
 }
 
 export function sanitizeFileName(name: string): string {
-  return name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "cleansheet-export";
+  return name.replace(/[\\/:*?"<>|]+/g, "-").trim() || t("cleansheet-export");
 }
 
 export function baseName(fileName: string): string {

@@ -5,12 +5,17 @@
 export interface Column {
   id: string;
   name: string;
+  /** Only for generated headings. Explicit renames remove this binding. */
+  generated?: () => string;
 }
+
+/** Only built-in sample rows carry labels, keyed by stable column ID. */
+export type Row = string[] & { sampleLabels?: Record<string, () => string> };
 
 export interface Dataset {
   columns: Column[];
   /** rows[r][c] is the value of column `columns[c]` in row r. */
-  rows: string[][];
+  rows: Row[];
 }
 
 export interface TransformResult {
@@ -19,6 +24,8 @@ export interface TransformResult {
   changed: number;
   /** Human readable outcome, shown in a toast. */
   summary: string;
+  /** Render again if the language changes while the toast is visible. */
+  describe: () => string;
 }
 
 export type SourceKind = "csv" | "xlsx";
@@ -27,6 +34,7 @@ export interface SourceFile {
   name: string;
   size: number;
   kind: SourceKind;
+  sample?: boolean;
 }
 
 export interface DatasetStats {

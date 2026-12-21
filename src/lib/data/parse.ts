@@ -1,3 +1,5 @@
+import { locale, t } from "@/i18n";
+import { display, type Message } from "./display";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { type Column, type Dataset, type SourceKind, newColumnId } from "./types";
@@ -12,8 +14,8 @@ export const ACCEPT_ATTRIBUTE = [
 ].join(",");
 
 export class FileParseError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(readonly details: Message) {
+    super(display(details));
     this.name = "FileParseError";
   }
 }
@@ -35,6 +37,11 @@ export function detectKind(name: string): SourceKind | null {
 }
 
 export function formatBytes(bytes: number): string {
+  if (locale() !== "en") {
+    const unit = bytes < 1024 ? "byte" : bytes < 1024 ** 2 ? "kilobyte" : "megabyte";
+    const scale = unit === "byte" ? 1 : unit === "kilobyte" ? 1024 : 1024 ** 2;
+    return new Intl.NumberFormat(locale(), { style: "unit", unit, maximumFractionDigits: 1 }).format(bytes / scale);
+  }
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -66,11 +73,13 @@ export function datasetFromMatrix(matrix: string[][]): Dataset {
   const used = new Map<string, number>();
   const columns: Column[] = [];
   for (let c = 0; c < width; c++) {
-    let name = (headerRow[c] ?? "").trim() || `Column ${c + 1}`;
+    const header = (headerRow[c] ?? "").trim();
+    const fallback = () => t("Column {index}", { index: c + 1 });
+    let name = header || fallback();
     const seen = used.get(name.toLowerCase()) ?? 0;
     used.set(name.toLowerCase(), seen + 1);
     if (seen > 0) name = `${name} (${seen + 1})`;
-    columns.push({ id: newColumnId(), name });
+    columns.push({ id: newColumnId(), name, ...(!header && { generated: () => seen ? `${fallback()} (${seen + 1})` : fallback() }) });
   }
 
   // A trailing newline yields a row with a single empty value. Drop those so
@@ -137,7 +146,7 @@ export function parseCsvText(text: string, delimiterHint?: string): { dataset: D
     delimitersToGuess: [",", ";", "\t", "|"],
   });
   const fatal = result.errors.find((e) => e.type === "Quotes" && result.data.length <= 1);
-  if (fatal) throw new FileParseError(`Could not read the CSV: ${fatal.message}.`);
+  if (fatal) throw new FileParseError(() => locale() === "en" ? `Could not read the CSV: ${fatal.message}.` : t("Could not read the CSV. Check the quotation marks."));
   if (result.data.length === 0) throw new FileParseError("The file does not contain any rows.");
   return { dataset: datasetFromMatrix(result.data), delimiter: result.meta.delimiter };
 }
@@ -173,9 +182,9 @@ function cellToString(cell: XLSX.CellObject | undefined): string {
 
 export function sheetToDataset(workbook: XLSX.WorkBook, sheetName: string): Dataset {
   const sheet = workbook.Sheets[sheetName];
-  if (!sheet) throw new FileParseError(`Worksheet "${sheetName}" was not found.`);
+  if (!sheet) throw new FileParseError(() => t('Worksheet "{name}" was not found.', { name: sheetName }));
   const ref = sheet["!ref"];
-  if (!ref) throw new FileParseError(`Worksheet "${sheetName}" is empty.`);
+  if (!ref) throw new FileParseError(() => t('Worksheet "{name}" is empty.', { name: sheetName }));
   const range = XLSX.utils.decode_range(ref);
   const matrix: string[][] = [];
   for (let r = range.s.r; r <= range.e.r; r++) {
@@ -185,7 +194,7 @@ export function sheetToDataset(workbook: XLSX.WorkBook, sheetName: string): Data
     }
     matrix.push(row);
   }
-  if (matrix.length === 0) throw new FileParseError(`Worksheet "${sheetName}" is empty.`);
+  if (matrix.length === 0) throw new FileParseError(() => t('Worksheet "{name}" is empty.', { name: sheetName }));
   return datasetFromMatrix(matrix);
 }
 
@@ -206,16 +215,17 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer): { workbook: XLSX.WorkB
 }
 
 export async function parseFile(file: File): Promise<ParsedFile> {
-  const kind = detectKind(file.name);
+  const { name, size } = file;
+  const kind = detectKind(name);
   if (!kind) {
     throw new FileParseError(
-      `"${file.name}" is not a supported file. Use a CSV (.csv, .tsv, .txt) or Excel (.xlsx, .xls, .ods) file.`,
+      () => t('"{file}" is not a supported file. Use a CSV (.csv, .tsv, .txt) or Excel (.xlsx, .xls, .ods) file.', { file: name }),
     );
   }
   if (file.size === 0) throw new FileParseError("The file is empty.");
   if (file.size > MAX_FILE_BYTES) {
     throw new FileParseError(
-      `The file is ${formatBytes(file.size)}. CleanSheet handles files up to ${formatBytes(MAX_FILE_BYTES)} in the browser.`,
+      () => t("The file is {size}. CleanSheet handles files up to {limit} in the browser.", { size: formatBytes(size), limit: formatBytes(MAX_FILE_BYTES) }),
     );
   }
   const buffer = await file.arrayBuffer();
@@ -244,7 +254,7 @@ function assertWorkbookSignature(buffer: ArrayBuffer, ext: string) {
   const ok = ext === ".xls" ? isOle || isZip || isMarkup : isZip || isOle;
   if (!ok) {
     throw new FileParseError(
-      `This file has a ${ext} extension but is not a valid Excel workbook. If it is a CSV, rename it to .csv.`,
+      () => t("This file has a {ext} extension but is not a valid Excel workbook. If it is a CSV, rename it to .csv.", { ext }),
     );
   }
 }

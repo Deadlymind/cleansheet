@@ -1,5 +1,7 @@
 "use client";
 
+import { plural, rtl, t } from "@/i18n";
+import { columnMessage, formatCount as fmt, type Message } from "@/lib/data/display";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, RotateCcw, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -47,11 +49,9 @@ export interface ToolDialogProps {
   dataset: Dataset;
   columnId?: string;
   /** Returns true when the result was applied (something changed). */
-  onApply: (result: TransformResult, label: string) => boolean;
+  onApply: (result: TransformResult, label: Message) => boolean;
   onClose: () => void;
 }
-
-const fmt = (n: number) => n.toLocaleString();
 
 /* ------------------------------------------------------------------------ */
 /* Shared pieces                                                              */
@@ -95,7 +95,7 @@ function Shell({
               </span>
               {def.label}
             </DialogTitle>
-            <DialogDescription>{def.description}.</DialogDescription>
+            <DialogDescription translate="no">{t(def.description)}.</DialogDescription>
           </DialogHeader>
           <div className="space-y-5 py-1">{children}</div>
           {preview && (
@@ -105,8 +105,8 @@ function Shell({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!canApply}>
-              {applyLabel}
+            <Button type="submit" className="h-auto whitespace-normal" disabled={!canApply} translate="no">
+              {t(applyLabel)}
             </Button>
           </DialogFooter>
         </form>
@@ -134,7 +134,7 @@ function CheckOption({
         <Label htmlFor={id} className="text-sm font-normal">
           {label}
         </Label>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        {hint && <p dir={hint.includes("→") ? "ltr" : undefined} className="text-xs whitespace-pre-wrap text-muted-foreground">{hint}</p>}
       </div>
     </div>
   );
@@ -155,9 +155,9 @@ function ColumnSelect({
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
+      <Select dir={rtl() ? "rtl" : "ltr"} value={value} onValueChange={onChange}>
         <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder="Choose a column" />
+          <SelectValue translate="no" placeholder={t("Choose a column")}><span className="truncate">{columns.find((c) => c.id === value)?.name}</span></SelectValue>
         </SelectTrigger>
         <SelectContent>
           {columns.map((c) => (
@@ -202,7 +202,7 @@ export function DuplicatesDialog({ dataset, columnId, onApply, onClose }: ToolDi
     <Shell
       tool="duplicates"
       canApply={cols.length > 0}
-      applyLabel={count ? `Remove ${fmt(count)} rows` : "Apply"}
+      applyLabel={count ? plural(count, "Remove {count} row", "Remove {count} rows") : "Apply"}
       onClose={onClose}
       onApply={() => onApply(removeDuplicates(dataset, opts), "Removed duplicate rows") && onClose()}
       preview={
@@ -210,8 +210,7 @@ export function DuplicatesDialog({ dataset, columnId, onApply, onClose }: ToolDi
           "Select at least one column to compare."
         ) : (
           <>
-            <strong className="text-foreground">{fmt(count)}</strong> duplicate {count === 1 ? "row" : "rows"} found. The first
-            occurrence of each row is kept.
+            <span translate="no">{plural(count, "{count} duplicate row found.", "{count} duplicate rows found.")} {t("The first occurrence of each row is kept.")}</span>
           </>
         )
       }
@@ -251,7 +250,7 @@ export function TrimDialog({ dataset, columnId, onApply, onClose }: ToolDialogPr
       onApply={() => onApply(result, "Trimmed whitespace") && onClose()}
       preview={
         <>
-          <strong className="text-foreground">{fmt(result.changed)}</strong> {result.changed === 1 ? "cell" : "cells"} will change.
+          <span translate="no">{plural(result.changed, "{count} cell will change.", "{count} cells will change.")}</span>
         </>
       }
     >
@@ -293,7 +292,7 @@ export function CaseDialog({ dataset, columnId, onApply, onClose }: ToolDialogPr
       preview={
         <div className="space-y-1.5">
           <div>
-            <strong className="text-foreground">{fmt(result.changed)}</strong> {result.changed === 1 ? "cell" : "cells"} will change.
+            <span translate="no">{plural(result.changed, "{count} cell will change.", "{count} cells will change.")}</span>
           </div>
           {sample && (
             <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +302,7 @@ export function CaseDialog({ dataset, columnId, onApply, onClose }: ToolDialogPr
         </div>
       }
     >
-      <RadioGroup value={mode} onValueChange={(v) => setMode(v as CaseMode)} className="grid grid-cols-2 gap-2">
+      <RadioGroup dir={rtl() ? "rtl" : "ltr"} value={mode} onValueChange={(v) => setMode(v as CaseMode)} className="grid grid-cols-2 gap-2">
         {(Object.keys(CASE_LABELS) as CaseMode[]).map((m) => (
           <Label
             key={m}
@@ -375,8 +374,7 @@ export function PhoneDialog({ dataset, columnId, onApply, onClose }: ToolDialogP
       preview={
         <div className="space-y-2">
           <div>
-            <strong className="text-foreground">{fmt(result.changed)}</strong> phone {result.changed === 1 ? "number" : "numbers"} will
-            change. Leading zeros are always kept.
+            <span translate="no">{plural(result.changed, "{count} phone number will change.", "{count} phone numbers will change.")} {t("Leading zeros are always kept.")}</span>
           </div>
           {examples.length > 0 && (
             <ul className="space-y-1">
@@ -395,8 +393,9 @@ export function PhoneDialog({ dataset, columnId, onApply, onClose }: ToolDialogP
         <div className="grid gap-2">
           <Label htmlFor="phone-prefixes">Country codes to remove</Label>
           <Input
-            id="phone-prefixes"
+            id="phone-prefixes" dir="ltr"
             value={prefixInput}
+            inputMode="tel"
             onChange={(e) => setPrefixInput(e.target.value)}
             placeholder="e.g. +1, +44, +91"
           />
@@ -451,17 +450,17 @@ export function ReplaceDialog({ dataset, columnId, onApply, onClose }: ToolDialo
     <Shell
       tool="replace"
       canApply={ready && matches > 0}
-      applyLabel={matches ? `Replace in ${fmt(matches)} cells` : "Replace"}
+      applyLabel={matches ? plural(matches, "Replace in {count} cell", "Replace in {count} cells") : "Replace"}
       onClose={onClose}
-      onApply={() => onApply(findReplace(dataset, opts), find === "" ? "Filled empty cells" : `Replaced “${find}”`) && onClose()}
+      onApply={() => onApply(findReplace(dataset, opts), find === "" ? "Filled empty cells" : () => t("Replaced “{value}”", { value: find })) && onClose()}
       preview={
         error ? (
-          <span className="text-destructive">{error}</span>
+          <span translate="no" className="text-destructive">{error}</span>
         ) : !ready ? (
           wholeCell ? "Leave “Find” empty to fill every empty cell." : "Type the text you want to find."
         ) : (
           <>
-            <strong className="text-foreground">{fmt(matches)}</strong> matching {matches === 1 ? "cell" : "cells"}.
+            <span translate="no">{plural(matches, "{count} matching cell.", "{count} matching cells.")}</span>
           </>
         )
       }
@@ -494,7 +493,21 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
   const [col, setCol] = useState(columnId ?? dataset.columns[0]?.id ?? "");
   const [operator, setOperator] = useState<FilterOperator>("inList");
   const [value, setValue] = useState("");
-  const [values, setValues] = useState<string[]>([]);
+  const [selection, setSelection] = useState<{ source: Dataset; values: string[] }>({ source: dataset, values: [] });
+  // A sample may change language while the filter is open. Carry the selection
+  // through by matching the same rows, including values that split or merge.
+  const values = useMemo(() => {
+    const { source, values } = selection;
+    if (source.rows === dataset.rows || !values.length) return values;
+    const index = source.columns.findIndex((c) => c.id === col);
+    const wanted = new Set(values);
+    const translated = new Set<string>();
+    source.rows.forEach((row, i) => {
+      if (wanted.has(row[index])) translated.add(dataset.rows[i][index]);
+    });
+    return Array.from(translated);
+  }, [selection, dataset, col]);
+  const setValues = (next: string[]) => setSelection({ source: dataset, values: next });
   const [query, setQuery] = useState("");
   const [matchCase, setMatchCase] = useState(false);
   const [mode, setMode] = useState<"keep" | "remove">("keep");
@@ -516,7 +529,7 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
   const remaining = mode === "keep" ? matching : dataset.rows.length - matching;
   const needsValue = FILTER_OPERATORS.find((o) => o.value === operator)?.needsValue ?? false;
   const valid = !!col && (operator === "inList" ? values.length > 0 : !needsValue || value !== "");
-  const colName = dataset.columns.find((c) => c.id === col)?.name ?? "";
+  const filterColumn = dataset.columns.find((c) => c.id === col);
   const selectedValues = new Set(values);
 
   return (
@@ -524,14 +537,15 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
       tool="filter"
       wide
       canApply={valid}
-      applyLabel={valid ? `${mode === "keep" ? "Keep" : "Remove"} ${fmt(matching)} rows` : "Apply filter"}
+      applyLabel={valid ? (mode === "keep" ? plural(matching, "Keep {count} row", "Keep {count} rows") : plural(matching, "Remove {count} row", "Remove {count} rows")) : "Apply filter"}
       onClose={onClose}
-      onApply={() => onApply(filterRows(dataset, opts), `Filtered rows by “${colName}”`) && onClose()}
+      onApply={() => onApply(filterRows(dataset, opts), columnMessage("Filtered rows by “{name}”", filterColumn)) && onClose()}
       preview={
         valid ? (
           <>
-            <strong className="text-foreground">{fmt(matching)}</strong> of {fmt(dataset.rows.length)} rows match.{" "}
-            <strong className="text-foreground">{fmt(remaining)}</strong> rows will remain.
+            <span translate="no">{t("Matching rows: {matching} of {total}. Remaining rows: {remaining}.", {
+              matching: fmt(matching), total: fmt(dataset.rows.length), remaining: fmt(remaining),
+            })}</span>
           </>
         ) : operator === "inList" ? (
           "Tick one or more values above."
@@ -551,7 +565,7 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
         />
         <div className="grid gap-2">
           <Label htmlFor="filter-op">Condition</Label>
-          <Select value={operator} onValueChange={(v) => setOperator(v as FilterOperator)}>
+          <Select dir={rtl() ? "rtl" : "ltr"} value={operator} onValueChange={(v) => setOperator(v as FilterOperator)}>
             <SelectTrigger id="filter-op" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -581,8 +595,8 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
           </div>
           <div className="rounded-lg border">
             <div className="relative border-b p-2">
-              <Search className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search values" aria-label="Search values" className="h-8 pl-7" />
+              <Search className="pointer-events-none absolute top-1/2 start-4 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder="Search values" aria-label="Search values" className="h-8 ps-7" />
             </div>
             <div className="max-h-52 overflow-y-auto p-1">
               {visibleValues.slice(0, 500).map((d) => (
@@ -593,11 +607,11 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
                   <Checkbox
                     checked={selectedValues.has(d.value)}
                     onCheckedChange={(v) =>
-                      setValues((cur) => (v === true ? [...cur, d.value] : cur.filter((x) => x !== d.value)))
+                      setValues(v === true ? [...values, d.value] : values.filter((x) => x !== d.value))
                     }
                   />
-                  <span className={cn("min-w-0 flex-1 truncate whitespace-pre", d.value === "" && "text-muted-foreground italic")}>
-                    {d.value === "" ? "(empty)" : d.value}
+                  <span translate="no" dir="auto" className={cn("min-w-0 flex-1 truncate whitespace-pre", d.value === "" && "text-muted-foreground italic")}>
+                    {d.value === "" ? t("(empty)") : d.value}
                   </span>
                   <Badge variant="secondary" className="tabular">
                     {fmt(d.count)}
@@ -621,7 +635,7 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <RadioGroup value={mode} onValueChange={(v) => setMode(v as "keep" | "remove")} className="flex gap-4">
+        <RadioGroup dir={rtl() ? "rtl" : "ltr"} value={mode} onValueChange={(v) => setMode(v as "keep" | "remove")} className="flex flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <RadioGroupItem id="filter-keep" value="keep" />
             <Label htmlFor="filter-keep" className="font-normal">Keep matching rows</Label>
@@ -644,18 +658,18 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
 export function SortDialog({ dataset, columnId, onApply, onClose }: ToolDialogProps) {
   const [col, setCol] = useState(columnId ?? dataset.columns[0]?.id ?? "");
   const [dir, setDir] = useState<"asc" | "desc">("asc");
-  const name = dataset.columns.find((c) => c.id === col)?.name ?? "";
+  const sortColumn = dataset.columns.find((c) => c.id === col);
   return (
     <Shell
       tool="sort"
       canApply={!!col}
       applyLabel="Sort rows"
       onClose={onClose}
-      onApply={() => onApply(sortRows(dataset, col, dir), `Sorted by “${name}”`) && onClose()}
+      onApply={() => onApply(sortRows(dataset, col, dir), columnMessage("Sorted by “{name}”", sortColumn)) && onClose()}
       preview="Numbers sort by value, text sorts naturally (item 2 before item 10). Empty cells go last."
     >
       <ColumnSelect columns={dataset.columns} value={col} onChange={setCol} label="Sort by" />
-      <RadioGroup value={dir} onValueChange={(v) => setDir(v as "asc" | "desc")} className="flex gap-4">
+      <RadioGroup dir={rtl() ? "rtl" : "ltr"} value={dir} onValueChange={(v) => setDir(v as "asc" | "desc")} className="flex flex-wrap gap-4">
         <div className="flex items-center gap-2">
           <RadioGroupItem id="sort-asc" value="asc" />
           <Label htmlFor="sort-asc" className="font-normal">Ascending (A → Z, 0 → 9)</Label>
@@ -674,7 +688,8 @@ export function SortDialog({ dataset, columnId, onApply, onClose }: ToolDialogPr
 /* ------------------------------------------------------------------------ */
 
 export function ColumnsDialog({ dataset, onApply, onClose }: ToolDialogProps) {
-  const [items, setItems] = useState(() => dataset.columns.map((c) => ({ ...c, deleted: false })));
+  const [draft, setItems] = useState(() => dataset.columns.map((c) => ({ ...c, deleted: false })));
+  const items = draft.map((item) => item.generated ? { ...item, name: item.generated() } : item);
   const kept = items.filter((i) => !i.deleted);
   const move = (index: number, delta: number) => {
     setItems((cur) => {
@@ -704,7 +719,9 @@ export function ColumnsDialog({ dataset, onApply, onClose }: ToolDialogProps) {
           <span className="text-destructive">Column names cannot be empty.</span>
         ) : (
           <>
-            {fmt(kept.length)} of {fmt(items.length)} columns kept. Tip: you can also drag column headers in the grid.
+            <span translate="no">{t("Columns kept: {kept} of {total}. Tip: you can also drag column headers in the grid.", {
+              kept: fmt(kept.length), total: fmt(items.length),
+            })}</span>
           </>
         )
       }
@@ -719,16 +736,16 @@ export function ColumnsDialog({ dataset, onApply, onClose }: ToolDialogProps) {
           const original = dataset.columns.find((c) => c.id === item.id)?.name;
           return (
             <li key={item.id} className={cn("flex items-center gap-2 rounded-lg border bg-background p-1.5", item.deleted && "bg-muted/50")}>
-              <span className="w-6 text-right text-xs text-muted-foreground tabular">{i + 1}</span>
+              <span className="w-6 text-right text-xs text-muted-foreground tabular">{fmt(i + 1)}</span>
               <Input
                 value={item.name}
                 disabled={item.deleted}
-                aria-label={`Name of column ${i + 1}`}
-                onChange={(e) => update(i, { name: e.target.value })}
+                aria-label={t("Name of column {index}", { index: fmt(i + 1) })}
+                onChange={(e) => update(i, { name: e.target.value, generated: undefined })}
                 className={cn("h-8 flex-1", item.deleted && "line-through")}
               />
               {original !== item.name && !item.deleted && (
-                <Badge variant="outline" className="hidden sm:inline-flex" title={`Originally “${original}”`}>
+                <Badge variant="outline" className="hidden sm:inline-flex" title={t("Originally “{name}”", { name: original ?? "" })}>
                   renamed
                 </Badge>
               )}

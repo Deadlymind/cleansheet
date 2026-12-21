@@ -1,5 +1,9 @@
 "use client";
 
+import { rtl, t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { columnMessage, dimensions, display, displayDataset, formatCount, notice, sizeMessage, type Message } from "@/lib/data/display";
+import { LiveMessage } from "./live-message";
 import { LanguageMenu } from "../../app/language";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -31,7 +35,7 @@ import { LogoMark } from "@/components/site/logo";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { baseName } from "@/lib/data/export";
 import { ACCEPT_ATTRIBUTE, FileParseError, formatBytes, parseFile, sheetToDataset } from "@/lib/data/parse";
-import { SAMPLES, sampleFile, type SampleId } from "@/lib/data/sample";
+import { bindSampleLabels, SAMPLES, sampleFile, type SampleId } from "@/lib/data/sample";
 import { computeStats } from "@/lib/data/stats";
 import {
   deleteColumns,
@@ -68,10 +72,11 @@ function quickClean(ds: Dataset): TransformResult {
     removeDuplicates(steps[steps.length - 1].dataset, { columnIds: "all", ignoreCase: false, ignoreWhitespace: false }),
   );
   const applied = steps.filter((s) => s.changed > 0);
+  const messages = applied.map((s) => s.describe);
   return {
     dataset: steps[steps.length - 1].dataset,
     changed: applied.reduce((n, s) => n + s.changed, 0),
-    summary: applied.length ? applied.map((s) => s.summary.replace(/\.$/, "")).join(" · ") : "Already clean — nothing to fix.",
+    ...notice(() => messages.length ? messages.map((describe) => describe().replace(/[.。۔।]$/, "")).join(" · ") : t("Already clean — nothing to fix.")),
   };
 }
 
@@ -80,7 +85,12 @@ function isTypingTarget(target: EventTarget | null) {
   return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
 }
 
+function sheetTitle(name: string, sample?: boolean) {
+  return sample ? t(name) : name;
+}
+
 export function Editor() {
+  const lang = useLocale();
   const [state, dispatch] = useEditorState();
   const workbookRef = useRef<XLSX.WorkBook | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -93,9 +103,13 @@ export function Editor() {
   const [draggingFile, setDraggingFile] = useState(false);
   const searchParams = useSearchParams();
 
-  const dataset = state.present?.dataset ?? null;
+  const raw = state.present?.dataset;
+  const sample = !!state.source?.sample;
+  const dataset = useMemo(() => raw && lang ? displayDataset(raw, sample) : null, [raw, sample, lang]);
+  const sourceName = state.source ? (sample ? t(state.source.name) : state.source.name) : "";
+  const activeName = state.activeSheet ? sheetTitle(state.activeSheet, sample) : null;
   const stats = useMemo(() => (dataset ? computeStats(dataset) : null), [dataset]);
-  const originalStats = useMemo(() => (state.original ? computeStats(state.original) : null), [state.original]);
+  const originalStats = useMemo(() => state.original && lang ? computeStats(displayDataset(state.original, sample)) : null, [state.original, sample, lang]);
   const dirty = !!state.present && state.present.dataset !== state.original;
   const canUndo = state.past.length > 0;
   const canRedo = state.future.length > 0;
@@ -117,16 +131,18 @@ export function Editor() {
   /* ---------------------------------------------------------------------- */
 
   const loadFile = useCallback(
-    async (file: File) => {
+    async (file: File, isSample = false) => {
       dispatch({ type: "loading" });
+      const fileName = file.name;
       try {
         const parsed = await parseFile(file);
-        const source = { name: file.name, size: file.size, kind: parsed.kind };
+        const source = { name: file.name, size: file.size, kind: parsed.kind, sample: isSample };
+        const opened = () => t("Opened {file}", { file: isSample ? t(fileName) : fileName });
         if (parsed.kind === "csv") {
           workbookRef.current = null;
-          dispatch({ type: "load", source, dataset: parsed.dataset, sheetNames: [], activeSheet: null });
-          toast.success(`Opened ${file.name}`, {
-            description: `${parsed.dataset.rows.length.toLocaleString()} rows × ${parsed.dataset.columns.length} columns`,
+          dispatch({ type: "load", source, dataset: isSample ? bindSampleLabels(parsed.dataset) : parsed.dataset, sheetNames: [], activeSheet: null });
+          toast.success(<LiveMessage message={opened} />, {
+            description: <LiveMessage message={sizeMessage(parsed.dataset)} />,
           });
         } else {
           // Open the first sheet that has data: a cover sheet with only blank cells must not block the file.
@@ -143,21 +159,22 @@ export function Editor() {
             }
           }
           if (!ds) throw firstError;
+          const count = parsed.sheetNames.length;
+          const size = sizeMessage(ds);
           workbookRef.current = parsed.workbook;
-          dispatch({ type: "load", source, dataset: ds, sheetNames: parsed.sheetNames, activeSheet: first });
-          toast.success(`Opened ${file.name}`, {
-            description:
-              parsed.sheetNames.length > 1
-                ? `${parsed.sheetNames.length} worksheets. Showing “${first}”.`
-                : `${ds.rows.length.toLocaleString()} rows × ${ds.columns.length} columns`,
+          dispatch({ type: "load", source, dataset: isSample ? bindSampleLabels(ds) : ds, sheetNames: parsed.sheetNames, activeSheet: first });
+          toast.success(<LiveMessage message={opened} />, {
+            description: <LiveMessage message={() => count > 1
+              ? t("{count} worksheets. Showing “{name}”.", { count: formatCount(count), name: sheetTitle(first, isSample) })
+              : display(size)} />,
           });
         }
         setSearch("");
       } catch (err) {
         dispatch({ type: "loadFailed" });
         const message =
-          err instanceof FileParseError ? err.message : "Something went wrong while reading this file. Is it a valid CSV or Excel file?";
-        toast.error(`Couldn't open ${file.name}`, { description: message });
+          err instanceof FileParseError ? err.details : "Something went wrong while reading this file. Is it a valid CSV or Excel file?";
+        toast.error(<LiveMessage message={() => t("Couldn't open {file}", { file: isSample ? t(fileName) : fileName })} />, { description: <LiveMessage message={message} /> });
         if (!(err instanceof FileParseError)) console.error(err);
       }
     },
@@ -172,13 +189,15 @@ export function Editor() {
       }
       setConfirm({
         title: "Open a different file?",
-        description: `Your changes to ${state.source?.name ?? "this file"} will be lost unless you export them first.`,
+        description: () => t("Your changes to {name} will be lost unless you export them first.", {
+          name: state.source ? (state.source.sample ? t(state.source.name) : state.source.name) : t("this file"),
+        }),
         confirmLabel: "Discard changes and open",
         destructive: true,
         onConfirm: () => void loadFile(file),
       });
     },
-    [dirty, loadFile, state.source?.name],
+    [dirty, loadFile, state.source],
   );
 
   // Open a file handed over from the landing page, or a sample from ?sample=.
@@ -189,7 +208,7 @@ export function Editor() {
     const pending = takePendingFile();
     const sample = searchParams.get("sample");
     const file = pending ?? (sample && SAMPLES.some((s) => s.id === sample) ? sampleFile(sample as SampleId) : null);
-    if (file) queueMicrotask(() => void loadFile(file));
+    if (file) queueMicrotask(() => void loadFile(file, !pending));
   }, [loadFile, searchParams]);
 
   const switchSheet = (name: string) => {
@@ -197,18 +216,25 @@ export function Editor() {
     if (!wb || !state.source || name === state.activeSheet) return;
     const go = () => {
       try {
-        const ds = sheetToDataset(wb, name);
+        const parsed = sheetToDataset(wb, name);
+        const ds = sample ? bindSampleLabels(parsed) : parsed;
         dispatch({ type: "load", source: state.source!, dataset: ds, sheetNames: state.sheetNames, activeSheet: name });
         setSearch("");
-        toast.success(`Switched to “${name}”`, { description: `${ds.rows.length.toLocaleString()} rows × ${ds.columns.length} columns` });
+        toast.success(<LiveMessage message={() => t("Switched to “{name}”", { name: sheetTitle(name, sample) })} />, {
+          description: <LiveMessage message={sizeMessage(ds)} />,
+        });
       } catch (err) {
-        toast.error(`Couldn't open worksheet “${name}”`, { description: err instanceof Error ? err.message : String(err) });
+        toast.error(<LiveMessage message={() => t("Couldn't open worksheet “{name}”", { name: sheetTitle(name, sample) })} />, {
+          description: <LiveMessage message={err instanceof FileParseError ? err.details : "The file does not contain any data."} />,
+        });
       }
     };
     if (!dirty) return go();
     setConfirm({
-      title: `Switch to “${name}”?`,
-      description: `Your changes to “${state.activeSheet}” will be lost unless you export them first.`,
+      title: () => t("Switch to “{name}”?", { name: sheetTitle(name, sample) }),
+      description: () => t("Your changes to “{name}” will be lost unless you export them first.", {
+        name: sheetTitle(state.activeSheet ?? "", sample),
+      }),
       confirmLabel: "Discard changes and switch",
       destructive: true,
       onConfirm: go,
@@ -236,14 +262,14 @@ export function Editor() {
   /* ---------------------------------------------------------------------- */
 
   const apply = useCallback(
-    (result: TransformResult, label: string): boolean => {
+    (result: TransformResult, label: Message): boolean => {
       if (!result.changed) {
-        toast.info(result.summary);
+        toast.info(<LiveMessage message={result.describe} />);
         return false;
       }
       dispatch({ type: "apply", dataset: result.dataset, label });
-      toast.success(result.summary, {
-        action: { label: "Undo", onClick: () => dispatch({ type: "undo" }) },
+      toast.success(<LiveMessage message={result.describe} />, {
+        action: { label: <LiveMessage message="Undo" />, onClick: () => dispatch({ type: "undo" }) },
       });
       return true;
     },
@@ -254,14 +280,14 @@ export function Editor() {
     if (!canUndo) return;
     const label = state.present?.label;
     dispatch({ type: "undo" });
-    toast(`Undid: ${label}`);
+    if (label) toast(<LiveMessage message={() => t("Undid: {action}", { action: display(label) })} />);
   }, [canUndo, dispatch, state.present?.label]);
 
   const redo = useCallback(() => {
     if (!canRedo) return;
     const label = state.future[0]?.label;
     dispatch({ type: "redo" });
-    toast(`Redid: ${label}`);
+    if (label) toast(<LiveMessage message={() => t("Redid: {action}", { action: display(label) })} />);
   }, [canRedo, dispatch, state.future]);
 
   const restore = () => {
@@ -272,7 +298,7 @@ export function Editor() {
       confirmLabel: "Restore original",
       onConfirm: () => {
         dispatch({ type: "restore" });
-        toast.success("Restored the original data");
+        toast.success(<LiveMessage message="Restored the original data" />);
       },
     });
   };
@@ -361,7 +387,7 @@ export function Editor() {
       />
 
       {/* Top bar */}
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 sm:gap-3 sm:px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight" aria-label="CleanSheet home">
           <LogoMark />
           <span className="hidden text-[15px] md:inline">CleanSheet</span>
@@ -370,23 +396,23 @@ export function Editor() {
         {state.source && dataset && (
           <>
             <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="order-last flex min-w-0 basis-full items-center gap-2 sm:order-none sm:flex-1 sm:basis-auto">
               <FileSpreadsheet className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
-              <span translate="no" className="max-w-[9rem] truncate text-sm font-medium sm:max-w-[16rem]" title={state.source.name}>
-                {state.source.name}
+              <span translate="no" className="max-w-[9rem] truncate text-sm font-medium sm:max-w-[16rem]" title={sourceName}>
+                {sourceName}
               </span>
               <Badge variant="secondary" className="hidden tabular md:inline-flex">
                 {formatBytes(state.source.size)}
               </Badge>
               {state.sheetNames.length > 0 && (
-                <Select value={state.activeSheet ?? undefined} onValueChange={switchSheet}>
+                <Select dir={rtl() ? "rtl" : "ltr"} value={state.activeSheet ?? undefined} onValueChange={switchSheet}>
                   <SelectTrigger size="sm" className="h-7 max-w-[10rem] gap-1 text-xs" aria-label="Worksheet">
-                    <SelectValue />
+                    <SelectValue translate="no"><span className="truncate">{activeName}</span></SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {state.sheetNames.map((n) => (
-                      <SelectItem key={n} value={n}>
-                        {n}
+                      <SelectItem key={n} value={n} translate="no">
+                        {sheetTitle(n, sample)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -399,7 +425,7 @@ export function Editor() {
           </>
         )}
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ms-auto flex items-center gap-0 sm:gap-1">
           {dataset && (
             <>
               <Tooltip>
@@ -408,7 +434,7 @@ export function Editor() {
                     <Undo2 />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Undo {canUndo && `“${state.present?.label}”`} (Ctrl+Z)</TooltipContent>
+                <TooltipContent translate="no">{t("Undo")} {canUndo && state.present && `“${display(state.present.label)}”`} (Ctrl+Z)</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -416,7 +442,7 @@ export function Editor() {
                     <Redo2 />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Redo {canRedo && `“${state.future[0]?.label}”`} (Ctrl+Y)</TooltipContent>
+                <TooltipContent translate="no">{t("Redo")} {canRedo && `“${display(state.future[0].label)}”`} (Ctrl+Y)</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -444,7 +470,8 @@ export function Editor() {
                 <TooltipContent>Close file</TooltipContent>
               </Tooltip>
               <Button
-                className="ml-1 bg-brand text-brand-foreground hover:bg-brand/90"
+                aria-label="Export"
+                className="ms-1 bg-brand text-brand-foreground hover:bg-brand/90 max-sm:px-2"
                 onClick={() => {
                   setExportKey((k) => k + 1);
                   setExportOpen(true);
@@ -462,18 +489,18 @@ export function Editor() {
 
       {dataset && stats && originalStats && state.present ? (
         <div className="relative flex min-h-0 flex-1">
-          <aside className="hidden w-[272px] shrink-0 flex-col overflow-y-auto border-r bg-muted/20 lg:flex">
+          <aside className="hidden w-[272px] shrink-0 flex-col overflow-y-auto border-e bg-muted/20 lg:flex">
             <ToolsPanel stats={stats} onTool={openTool} />
           </aside>
 
           <main className="flex min-w-0 flex-1 flex-col">
             <StatsBar before={originalStats} after={stats} />
             <div className="flex items-center gap-2 border-b px-3 py-2 sm:px-4">
-              <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setMobilePanel(true)}>
+              <Button variant="outline" size="sm" className="xl:hidden" onClick={() => setMobilePanel(true)}>
                 <SlidersHorizontal /> Tools
               </Button>
               <div className="relative w-full max-w-xs">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -485,19 +512,19 @@ export function Editor() {
                   <button
                     type="button"
                     onClick={() => setSearch("")}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                    className="absolute top-1/2 end-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
                     aria-label="Clear search"
                   >
                     <X className="size-3.5" />
                   </button>
                 )}
               </div>
-              <span className="hidden text-xs whitespace-nowrap text-muted-foreground tabular sm:inline">
+              <span translate="no" className="hidden text-xs whitespace-nowrap text-muted-foreground tabular sm:inline">
                 {deferredSearch
-                  ? `${viewRows.length.toLocaleString()} of ${dataset.rows.length.toLocaleString()} rows`
-                  : `${dataset.rows.length.toLocaleString()} rows × ${dataset.columns.length} columns`}
+                  ? t("{shown} of {total} rows", { shown: formatCount(viewRows.length), total: formatCount(dataset.rows.length) })
+                  : dimensions(dataset)}
               </span>
-              <span className="ml-auto hidden text-xs text-muted-foreground xl:inline">
+              <span className="ms-auto hidden text-xs text-muted-foreground xl:inline">
                 Double-click a cell or header to edit · drag headers to reorder
               </span>
             </div>
@@ -510,9 +537,9 @@ export function Editor() {
                 onRenameColumn={(c, n) => apply(renameColumn(dataset, c, n), "Renamed a column")}
                 onMoveColumn={(c, to) => apply(moveColumn(dataset, c, to), "Moved a column")}
                 onDeleteColumn={(c) => apply(deleteColumns(dataset, [c]), "Deleted a column")}
-                onDeleteRow={(r) => apply(deleteRows(dataset, [r]), `Deleted row ${r + 1}`)}
+                onDeleteRow={(r) => apply(deleteRows(dataset, [r]), () => t("Deleted row {index}", { index: formatCount(r + 1) }))}
                 onSort={(c, d) =>
-                  apply(sortRows(dataset, c, d), `Sorted by “${dataset.columns.find((x) => x.id === c)?.name}”`)
+                  apply(sortRows(dataset, c, d), columnMessage("Sorted by “{name}”", dataset.columns.find((x) => x.id === c)))
                 }
                 onOpenTool={openTool}
               />
@@ -524,7 +551,7 @@ export function Editor() {
             </div>
           </main>
 
-          <aside className="hidden w-64 shrink-0 flex-col border-l bg-muted/20 xl:flex">
+          <aside className="hidden w-64 shrink-0 flex-col border-s bg-muted/20 xl:flex">
             <HistoryPanel
               past={state.past}
               present={state.present}
@@ -547,7 +574,7 @@ export function Editor() {
           )}
 
           <Sheet open={mobilePanel} onOpenChange={setMobilePanel}>
-            <SheetContent side="left" className="w-[300px] gap-0 p-0 sm:max-w-[300px]">
+            <SheetContent side={rtl() ? "right" : "left"} className="w-[300px] gap-0 p-0 sm:max-w-[300px]">
               <SheetHeader className="border-b">
                 <SheetTitle>Tools</SheetTitle>
                 <SheetDescription>Clean and reshape your data.</SheetDescription>
@@ -555,7 +582,7 @@ export function Editor() {
               <Tabs defaultValue="tools" className="min-h-0 flex-1 gap-0">
                 <TabsList className="mx-3 mt-3 w-auto">
                   <TabsTrigger value="tools">Tools</TabsTrigger>
-                  <TabsTrigger value="history">History ({state.past.length})</TabsTrigger>
+                  <TabsTrigger value="history" translate="no">{t("History")} ({formatCount(state.past.length)})</TabsTrigger>
                 </TabsList>
                 <TabsContent value="tools" className="min-h-0 overflow-y-auto">
                   <ToolsPanel stats={stats} onTool={openTool} />
@@ -587,13 +614,13 @@ export function Editor() {
             open={exportOpen}
             onOpenChange={setExportOpen}
             dataset={dataset}
-            defaultName={`${baseName(state.source?.name ?? "data")}${state.activeSheet && state.sheetNames.length > 1 ? `-${state.activeSheet}` : ""}-cleaned`}
+            defaultName={t("{name}-cleaned", { name: `${baseName(sourceName)}${activeName && state.sheetNames.length > 1 ? `-${activeName}` : ""}` })}
             defaultFormat={state.source?.kind === "xlsx" ? "xlsx" : "csv"}
-            defaultSheetName={state.activeSheet ?? "Cleaned data"}
+            defaultSheetName={activeName ?? t("Cleaned data")}
           />
         </div>
       ) : (
-        <EmptyState loading={loading} onFile={requestOpen} onSample={(id) => void loadFile(sampleFile(id))} />
+        <EmptyState loading={loading} onFile={requestOpen} onSample={(id) => void loadFile(sampleFile(id), true)} />
       )}
 
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
@@ -629,14 +656,14 @@ function EmptyState({
                 type="button"
                 disabled={loading}
                 onClick={() => onSample(s.id)}
-                className="group flex items-start gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-brand/50 hover:bg-brand-soft/40 disabled:opacity-60"
+                className="group flex items-start gap-3 rounded-xl border bg-card p-4 text-start transition-colors hover:border-brand/50 hover:bg-brand-soft/40 disabled:opacity-60"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground group-hover:bg-brand-soft group-hover:text-brand">
                   <FileSpreadsheet className="size-4.5" />
                 </span>
-                <span className="grid gap-1">
+                <span className="grid min-w-0 gap-1 break-words">
                   <span className="text-sm font-medium">
-                    {s.title} <span className="font-normal text-muted-foreground">· <bdi translate="no">{s.name}</bdi></span>
+                    {s.title} <span className="font-normal text-muted-foreground">· <bdi translate="no">{t(s.name)}</bdi></span>
                   </span>
                   <span className="text-xs text-muted-foreground">{s.description}</span>
                 </span>

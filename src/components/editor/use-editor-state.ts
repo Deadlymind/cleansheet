@@ -1,11 +1,12 @@
 "use client";
 
+import type { Message } from "@/lib/data/display";
 import { useReducer } from "react";
 import type { Dataset, SourceFile } from "@/lib/data/types";
 
 export interface HistoryEntry {
   id: number;
-  label: string;
+  label: Message;
   dataset: Dataset;
 }
 
@@ -24,7 +25,7 @@ type Action =
   | { type: "loading" }
   | { type: "loadFailed" }
   | { type: "load"; source: SourceFile; dataset: Dataset; sheetNames: string[]; activeSheet: string | null }
-  | { type: "apply"; dataset: Dataset; label: string }
+  | { type: "apply"; dataset: Dataset; label: Message }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "restore" }
@@ -33,7 +34,7 @@ type Action =
 
 const MAX_HISTORY = 100;
 let entryId = 0;
-const entry = (label: string, dataset: Dataset): HistoryEntry => ({ id: ++entryId, label, dataset });
+const entry = (label: Message, dataset: Dataset): HistoryEntry => ({ id: ++entryId, label, dataset });
 
 export const initialEditorState: EditorState = {
   status: "empty",

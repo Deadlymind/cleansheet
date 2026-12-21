@@ -1,5 +1,7 @@
 "use client";
 
+import { t } from "@/i18n";
+import { formatCount } from "@/lib/data/display";
 import { useId, useState } from "react";
 import { Search } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,8 +31,8 @@ export function ColumnPicker({
     <fieldset className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <legend className="text-sm font-medium">{label}</legend>
-        <span className="text-xs text-muted-foreground tabular">
-          {value.length} of {columns.length} selected
+        <span translate="no" className="text-xs text-muted-foreground tabular">
+          {t("{selected} of {total} selected", { selected: formatCount(value.length), total: formatCount(columns.length) })}
         </span>
       </div>
       <div className="rounded-lg border">
@@ -44,15 +46,15 @@ export function ColumnPicker({
             All columns
           </Label>
           {columns.length > 8 && (
-            <div className="relative ml-auto w-40">
-              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <div className="relative ms-auto w-40">
+              <Search className="pointer-events-none absolute top-1/2 start-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
                 placeholder="Search columns"
                 aria-label="Search columns"
-                className="h-7 pl-7 text-xs"
+                className="h-7 ps-7 text-xs"
               />
             </div>
           )}
@@ -67,7 +69,7 @@ export function ColumnPicker({
                   onChange(v === true ? columns.filter((x) => selected.has(x.id) || x.id === c.id).map((x) => x.id) : value.filter((x) => x !== c.id))
                 }
               />
-              <Label htmlFor={`${id}-${c.id}`} className="min-w-0 truncate text-sm font-normal" title={c.name}>
+              <Label translate="no" htmlFor={`${id}-${c.id}`} className="min-w-0 truncate text-sm font-normal" title={c.name}>
                 <bdi translate="no">{c.name}</bdi>
               </Label>
             </div>

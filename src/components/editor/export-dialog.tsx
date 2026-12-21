@@ -1,5 +1,8 @@
 "use client";
 
+import { locale, rtl, t } from "@/i18n";
+import { dimensions, sizeMessage } from "@/lib/data/display";
+import { LiveMessage } from "./live-message";
 import { useState } from "react";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
@@ -41,7 +44,7 @@ function FormatCard({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/60",
+        "flex items-start gap-3 rounded-xl border p-3 text-start transition-colors hover:bg-muted/60",
         selected && "border-brand bg-brand-soft hover:bg-brand-soft",
       )}
     >
@@ -70,10 +73,12 @@ export function ExportDialog({
   defaultSheetName: string;
 }) {
   const [format, setFormat] = useState<Format>(defaultFormat);
-  const [name, setName] = useState(defaultName);
+  const [customName, setName] = useState<string>();
+  const name = customName ?? defaultName;
   const [delimiter, setDelimiter] = useState<CsvExportOptions["delimiter"]>(",");
   const [bom, setBom] = useState(true);
-  const [sheetName, setSheetName] = useState(defaultSheetName);
+  const [customSheet, setSheetName] = useState<string>();
+  const sheetName = customSheet ?? defaultSheetName;
   const [detectNumbers, setDetectNumbers] = useState(true);
 
   const run = () => {
@@ -82,12 +87,14 @@ export function ExportDialog({
         format === "csv"
           ? downloadCsv(dataset, name, { delimiter, bom })
           : downloadXlsx(dataset, name, { sheetName, detectNumbers });
-      toast.success(`Downloaded ${file}`, {
-        description: `${dataset.rows.length.toLocaleString()} rows × ${dataset.columns.length} columns`,
+      toast.success(<LiveMessage message={() => t("Downloaded {file}", { file })} />, {
+        description: <LiveMessage message={sizeMessage(dataset)} />,
       });
       onOpenChange(false);
     } catch (err) {
-      toast.error("Export failed", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(<LiveMessage message="Export failed" />, {
+        description: <LiveMessage message={() => locale() === "en" ? (err instanceof Error ? err.message : String(err)) : t("Try a different file format or a shorter file name.")} />,
+      });
     }
   };
 
@@ -103,9 +110,8 @@ export function ExportDialog({
         >
           <DialogHeader>
             <DialogTitle>Export cleaned data</DialogTitle>
-            <DialogDescription>
-              {dataset.rows.length.toLocaleString()} rows and {dataset.columns.length} columns. The file is created on your
-              device; nothing is uploaded.
+            <DialogDescription translate="no">
+              {dimensions(dataset)}. {t("The file is created on your device; nothing is uploaded.")}
             </DialogDescription>
           </DialogHeader>
 
@@ -118,7 +124,7 @@ export function ExportDialog({
             <div className="grid gap-2">
               <Label htmlFor="export-name">File name</Label>
               <div className="flex items-center gap-2">
-                <Input id="export-name" value={name} onChange={(e) => setName(e.target.value)} />
+                <Input dir="auto" id="export-name" value={name} onChange={(e) => setName(e.target.value)} />
                 <span className="text-sm text-muted-foreground">.{format === "csv" ? (delimiter === "\t" ? "tsv" : "csv") : "xlsx"}</span>
               </div>
             </div>
@@ -127,7 +133,7 @@ export function ExportDialog({
               <div className="grid gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="export-delim">Delimiter</Label>
-                  <Select value={delimiter} onValueChange={(v) => setDelimiter(v as CsvExportOptions["delimiter"])}>
+                  <Select dir={rtl() ? "rtl" : "ltr"} value={delimiter} onValueChange={(v) => setDelimiter(v as CsvExportOptions["delimiter"])}>
                     <SelectTrigger id="export-delim" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -151,7 +157,7 @@ export function ExportDialog({
               <div className="grid gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="export-sheet">Worksheet name</Label>
-                  <Input id="export-sheet" value={sheetName} maxLength={31} onChange={(e) => setSheetName(e.target.value)} />
+                  <Input dir="auto" id="export-sheet" value={sheetName} maxLength={31} onChange={(e) => setSheetName(e.target.value)} />
                 </div>
                 <div className="flex items-start gap-2.5">
                   <Checkbox
@@ -177,7 +183,7 @@ export function ExportDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!name.trim()} className="bg-brand text-brand-foreground hover:bg-brand/90">
-              <Download /> Download {format.toUpperCase()}
+              <Download /> <span translate="no">{t("Download {format}", { format: format === "csv" && delimiter === "\t" ? "TSV" : format.toUpperCase() })}</span>
             </Button>
           </DialogFooter>
         </form>

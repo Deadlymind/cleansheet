@@ -1,5 +1,6 @@
 "use client";
 
+import { display, type Message } from "@/lib/data/display";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,8 +12,8 @@ import {
 } from "@/components/ui/dialog";
 
 export interface ConfirmRequest {
-  title: string;
-  description: string;
+  title: Message;
+  description: Message;
   confirmLabel: string;
   destructive?: boolean;
   onConfirm: () => void;
@@ -23,8 +24,8 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
     <Dialog open={!!request} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{request?.title}</DialogTitle>
-          <DialogDescription>{request?.description}</DialogDescription>
+          <DialogTitle translate="no">{request && display(request.title)}</DialogTitle>
+          <DialogDescription translate="no">{request && display(request.description)}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

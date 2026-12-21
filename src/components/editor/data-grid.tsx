@@ -1,5 +1,7 @@
 "use client";
 
+import { plural, rtl, t } from "@/i18n";
+import { formatCount } from "@/lib/data/display";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownAZ,
@@ -80,7 +82,7 @@ function renderValue(value: string, highlight: string): ReactNode {
   }
   if (!lead && !trail) return body;
   const dots = (n: number) => (
-    <span className="text-amber-500" title={`${n} extra space${n === 1 ? "" : "s"}`}>
+    <span className="text-amber-500" title={plural(n, "{count} extra space", "{count} extra spaces")}>
       {"·".repeat(Math.min(n, 6))}
     </span>
   );
@@ -99,7 +101,7 @@ export function DataGrid(props: DataGridProps) {
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(600);
   const [manualWidths, setManualWidths] = useState<Record<string, number>>({});
-  const [editing, setEditing] = useState<{ row: number; columnId: string; value: string } | null>(null);
+  const [editing, setEditing] = useState<{ row: number; columnId: string; value?: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
@@ -121,7 +123,7 @@ export function DataGrid(props: DataGridProps) {
 
   const startResize = useCallback((columnId: string, startWidth: number, startX: number) => {
     const onMove = (e: PointerEvent) => {
-      const w = Math.max(MIN_COL_W, Math.min(900, startWidth + e.clientX - startX));
+      const w = Math.max(MIN_COL_W, Math.min(900, startWidth + (rtl() ? -1 : 1) * (e.clientX - startX)));
       setManualWidths((m) => ({ ...m, [columnId]: w }));
     };
     const onUp = () => {
@@ -136,7 +138,7 @@ export function DataGrid(props: DataGridProps) {
 
   const commitEdit = () => {
     if (!editing) return;
-    props.onEditCell(editing.row, editing.columnId, editing.value);
+    if (editing.value !== undefined) props.onEditCell(editing.row, editing.columnId, editing.value);
     setEditing(null);
   };
 
@@ -155,22 +157,23 @@ export function DataGrid(props: DataGridProps) {
               key={col.id}
               role="gridcell" data-user-content=""
               className={cn(
-                "relative flex shrink-0 items-center border-r border-border/50 px-2.5 text-[13px] leading-none whitespace-pre",
+                "relative flex shrink-0 items-center border-e border-border/50 px-2.5 text-[13px] leading-none whitespace-pre",
                 row[c] === "" && "bg-muted/25",
               )}
               style={{ width: widths[c] }}
               title={row[c].length > 30 ? row[c] : undefined}
               onDoubleClick={() => {
                 // Not while this cell is being edited: a double-click to select a word threw away what was typed.
-                if (!isEditing) setEditing({ row: r, columnId: col.id, value: row[c] });
+                if (!isEditing) setEditing({ row: r, columnId: col.id });
               }}
             >
               {isEditing ? (
                 <input
+                  dir="auto"
                   autoFocus
-                  aria-label={`Edit ${col.name}, row ${r + 1}`}
+                  aria-label={t("Edit {name}, row {index}", { name: col.name, index: formatCount(r + 1) })}
                   className="absolute inset-0 z-10 w-full bg-background px-2.5 text-[13px] ring-2 ring-brand outline-none"
-                  value={editing.value}
+                  value={editing.value ?? row[c]}
                   onChange={(e) => setEditing({ ...editing, value: e.target.value })}
                   onBlur={commitEdit}
                   onKeyDown={(e) => {
@@ -179,7 +182,7 @@ export function DataGrid(props: DataGridProps) {
                   }}
                 />
               ) : (
-                <span className="truncate">{renderValue(row[c], props.highlight)}</span>
+                <span dir="auto" className="truncate">{renderValue(row[c], props.highlight)}</span>
               )}
             </div>
           );
@@ -204,7 +207,7 @@ export function DataGrid(props: DataGridProps) {
           role="row"
         >
           <div
-            className="sticky left-0 z-30 flex shrink-0 items-center justify-end border-r border-border bg-muted px-3 text-xs font-medium text-muted-foreground"
+            className="sticky start-0 z-30 flex shrink-0 items-center justify-end border-e border-border bg-muted px-3 text-xs font-medium text-muted-foreground"
             style={{ width: INDEX_W }}
           >
             #
@@ -243,12 +246,12 @@ export function DataGrid(props: DataGridProps) {
           ))}
         </div>
 
-        <div className="absolute left-0" style={{ top: HEADER_H + start * ROW_H, width: totalWidth, minWidth: "100%" }}>
+        <div className="absolute start-0" style={{ top: HEADER_H + start * ROW_H, width: totalWidth, minWidth: "100%" }}>
           {rows}
         </div>
 
         {total === 0 && (
-          <div className="sticky left-0 flex h-48 w-full max-w-[100vw] items-center justify-center text-sm text-muted-foreground">
+          <div className="sticky start-0 flex h-48 w-full max-w-[100vw] items-center justify-center text-sm text-muted-foreground">
             {dataset.rows.length === 0 ? "This sheet has no rows." : "No rows match your search."}
           </div>
         )}
@@ -266,19 +269,19 @@ const RowIndexCell = memo(function RowIndexCell({
 }) {
   return (
     <div
-      className="sticky left-0 z-10 flex shrink-0 items-center justify-end gap-1 border-r border-border bg-background px-2 text-xs text-muted-foreground tabular group-hover/row:bg-muted"
+      className="sticky start-0 z-10 flex shrink-0 items-center justify-end gap-1 border-e border-border bg-background px-2 text-xs text-muted-foreground tabular group-hover/row:bg-muted"
       style={{ width: INDEX_W }}
     >
       <button
         type="button"
         onClick={() => onDelete(index)}
         className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100"
-        aria-label={`Delete row ${index + 1}`}
+        aria-label={t("Delete row {index}", { index: formatCount(index + 1) })}
         title="Delete row"
       >
         <Trash2 className="size-3.5" />
       </button>
-      <span>{index + 1}</span>
+      <span>{formatCount(index + 1)}</span>
     </div>
   );
 });
@@ -301,7 +304,10 @@ interface HeaderCellProps extends DataGridProps {
 
 function HeaderCell(p: HeaderCellProps) {
   const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState(p.name);
+  const [typedName, setDraft] = useState<string>();
+  const draft = typedName ?? p.name;
+  const left = p.index + (rtl() ? 1 : -1);
+  const right = p.index + (rtl() ? -1 : 1);
   // Radix returns focus to the menu trigger on close, which would blur (and
   // immediately commit) the rename input. Skip that when renaming.
   const keepFocus = useRef(false);
@@ -315,7 +321,7 @@ function HeaderCell(p: HeaderCellProps) {
 
   const startRename = () => {
     keepFocus.current = true;
-    setDraft(p.name);
+    setDraft(undefined);
     setRenaming(true);
   };
   const commit = () => {
@@ -327,7 +333,7 @@ function HeaderCell(p: HeaderCellProps) {
     <div
       role="columnheader"
       className={cn(
-        "group/head relative flex shrink-0 items-center gap-1 border-r border-border pr-1 pl-1 text-[13px] font-medium select-none",
+        "group/head relative flex shrink-0 items-center gap-1 border-e border-border pr-1 pl-1 text-[13px] font-medium select-none",
         p.isDragging && "opacity-40",
         p.isDropTarget && "shadow-[inset_3px_0_0_var(--brand)]",
       )}
@@ -366,14 +372,14 @@ function HeaderCell(p: HeaderCellProps) {
           }}
         />
       ) : (
-        <span translate="no" className="min-w-0 flex-1 truncate" title={`${p.name} — double-click to rename`} onDoubleClick={startRename}>
+        <span translate="no" className="min-w-0 flex-1 truncate" title={t("{name} — double-click to rename", { name: p.name })} onDoubleClick={startRename}>
           {p.name}
         </span>
       )}
-      <DropdownMenu>
+      <DropdownMenu dir={rtl() ? "rtl" : "ltr"}>
         <DropdownMenuTrigger
           className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-background"
-          aria-label={`Column options for ${p.name}`}
+          aria-label={t("Column options for {name}", { name: p.name })}
         >
           <ChevronDown className="size-3.5" />
         </DropdownMenuTrigger>
@@ -415,10 +421,10 @@ function HeaderCell(p: HeaderCellProps) {
             <Phone /> Clean phone numbers
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={p.index === 0} onSelect={() => p.onMoveColumn(p.columnId, p.index - 1)}>
+          <DropdownMenuItem disabled={left < 0 || left >= p.count} onSelect={() => p.onMoveColumn(p.columnId, left)}>
             <ArrowLeft /> Move left
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={p.index === p.count - 1} onSelect={() => p.onMoveColumn(p.columnId, p.index + 1)}>
+          <DropdownMenuItem disabled={right < 0 || right >= p.count} onSelect={() => p.onMoveColumn(p.columnId, right)}>
             <ArrowRight /> Move right
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={p.onAutoFit}>
@@ -433,8 +439,8 @@ function HeaderCell(p: HeaderCellProps) {
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label={`Resize ${p.name}`}
-        className="absolute top-0 -right-1 z-10 h-full w-2 cursor-col-resize hover:bg-brand/40"
+        aria-label={t("Resize {name}", { name: p.name })}
+        className="absolute top-0 -end-1 z-10 h-full w-2 cursor-col-resize hover:bg-brand/40"
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();

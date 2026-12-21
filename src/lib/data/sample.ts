@@ -1,3 +1,5 @@
+import { t } from "@/i18n";
+import type { Dataset } from "./types";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 
@@ -135,6 +137,22 @@ export const SAMPLES = [
 ] as const;
 
 export type SampleId = (typeof SAMPLES)[number]["id"];
+
+// Called only for a file created by sampleFile, never for a user upload.
+// Keep names, addresses, phone syntax, codes and numeric/date fields intact.
+export function bindSampleLabels(ds: Dataset): Dataset {
+  const fields = new Set(["City", "Country", "Plan", "Region", "Product"]);
+  const columns = ds.columns.map((col) => ({ ...col, generated: () => t(col.name) }));
+  for (const row of ds.rows) {
+    ds.columns.forEach(({ id, name }, i) => {
+      const value = row[i];
+      if (!fields.has(name) || !value.trim()) return;
+      const key = value.trim();
+      (row.sampleLabels ??= {})[id] = () => value.replace(key, () => t(key));
+    });
+  }
+  return { columns, rows: ds.rows };
+}
 
 export function sampleFile(id: SampleId): File {
   if (id === "contacts") {

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCount } from "@/lib/data/display";
 import type { DatasetStats } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { TOOL_GROUPS, type ToolId } from "./tools";
@@ -35,7 +36,7 @@ export function ToolsPanel({ stats, onTool }: { stats: DatasetStats; onTool: (id
                     type="button"
                     onClick={() => onTool(tool.id)}
                     className={cn(
-                      "group flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      "group flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-start transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                       tool.id === "quick" && "bg-brand-soft/70 hover:bg-brand-soft",
                     )}
                   >
@@ -48,12 +49,12 @@ export function ToolsPanel({ stats, onTool }: { stats: DatasetStats; onTool: (id
                       <Icon className="size-4" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{tool.label}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{tool.description}</span>
+                      <span className="block break-words text-sm font-medium">{tool.label}</span>
+                      <span className="block break-words text-xs text-muted-foreground">{tool.description}</span>
                     </span>
                     {hint !== null && hint > 0 && (
                       <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 tabular dark:text-amber-300">
-                        {hint.toLocaleString()}
+                        {formatCount(hint)}
                       </span>
                     )}
                   </button>

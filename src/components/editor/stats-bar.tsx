@@ -1,5 +1,7 @@
 "use client";
 
+import { t } from "@/i18n";
+import { formatCount } from "@/lib/data/display";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { DatasetStats } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
@@ -24,9 +26,9 @@ export function StatsBar({ before, after }: { before: DatasetStats; after: Datas
         const neutral = delta !== 0 && !m.lowerIsBetter;
         return (
           <div key={m.key} className="bg-background px-3 py-2.5 sm:px-4">
-            <div className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{m.label}</div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="text-lg font-semibold tabular">{a.toLocaleString()}</span>
+            <div className="break-words text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{m.label}</div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-lg font-semibold tabular">{formatCount(a)}</span>
               {delta !== 0 && (
                 <span
                   className={cn(
@@ -35,14 +37,14 @@ export function StatsBar({ before, after }: { before: DatasetStats; after: Datas
                     neutral && "text-muted-foreground",
                     !good && !neutral && "text-amber-600 dark:text-amber-400",
                   )}
-                  title={`Was ${b.toLocaleString()}`}
+                  title={t("Was {value}", { value: formatCount(b) })}
                 >
                   {delta < 0 ? <ArrowDownRight className="size-3" /> : <ArrowUpRight className="size-3" />}
-                  {Math.abs(delta).toLocaleString()}
+                  {formatCount(Math.abs(delta))}
                 </span>
               )}
             </div>
-            <div className="text-[11px] text-muted-foreground tabular">was {b.toLocaleString()}</div>
+            <div className="text-[11px] text-muted-foreground tabular" translate="no">{t("was {value}", { value: formatCount(b) })}</div>
           </div>
         );
       })}

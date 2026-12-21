@@ -1,5 +1,7 @@
 "use client";
 
+import { plural } from "@/i18n";
+import { display, formatCount } from "@/lib/data/display";
 import { Check, Circle, History } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HistoryEntry } from "./use-editor-state";
@@ -24,7 +26,7 @@ export function HistoryPanel({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-4 pt-4 pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
         <History className="size-3.5" /> History
-        <span className="ml-auto normal-case tabular">{past.length} {past.length === 1 ? "step" : "steps"}</span>
+        <span translate="no" className="ms-auto normal-case tabular">{plural(past.length, "{count} step", "{count} steps")}</span>
       </div>
       <ol className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
         {items.map(({ e, state }, i) => (
@@ -34,7 +36,7 @@ export function HistoryPanel({
               onClick={() => onJump(e.id)}
               disabled={state === "present"}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:cursor-default",
+                "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-sm transition-colors hover:bg-muted disabled:cursor-default",
                 state === "present" && "bg-brand-soft font-medium text-foreground hover:bg-brand-soft",
                 state === "future" && "text-muted-foreground/60",
               )}
@@ -45,8 +47,8 @@ export function HistoryPanel({
               ) : (
                 <Check className={cn("size-3.5 shrink-0", state === "present" ? "text-brand" : "text-muted-foreground")} />
               )}
-              <span className="min-w-0 flex-1 truncate">{e.label}</span>
-              <span className="text-[11px] text-muted-foreground tabular">{i === 0 ? "start" : i}</span>
+              <span translate="no" className="min-w-0 flex-1 break-words">{display(e.label)}</span>
+              <span className="text-[11px] text-muted-foreground tabular">{i === 0 ? "start" : formatCount(i)}</span>
             </button>
           </li>
         ))}

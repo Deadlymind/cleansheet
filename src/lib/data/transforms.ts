@@ -1,11 +1,11 @@
+import { locale, plural, t } from "@/i18n";
+import { formatCount, notice, projectRow, type Message } from "./display";
 import { cleanPhoneValue, type PhoneOptions } from "./phone";
-import { type Column, type Dataset, type TransformResult } from "./types";
+import { type Column, type Dataset, type Row, type TransformResult } from "./types";
 
 /* ------------------------------------------------------------------------ */
 /* Helpers                                                                    */
 /* ------------------------------------------------------------------------ */
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 function columnIndices(ds: Dataset, columnIds: string[] | "all"): number[] {
   if (columnIds === "all") return ds.columns.map((_, i) => i);
@@ -24,16 +24,27 @@ function mapCells(
   ds: Dataset,
   columnIds: string[] | "all",
   fn: (value: string) => string,
+  preserveSampleFormatting = false,
 ): { dataset: Dataset; changed: number } {
   const idx = columnIndices(ds, columnIds);
   let changed = 0;
   const rows = ds.rows.map((row) => {
-    let copy: string[] | null = null;
+    let copy: Row | null = null;
     for (const c of idx) {
       const before = row[c];
       const after = fn(before);
       if (after !== before) {
-        if (!copy) copy = row.slice();
+        if (!copy) {
+          copy = row.slice();
+          if (row.sampleLabels) copy.sampleLabels = { ...row.sampleLabels };
+        }
+        const id = ds.columns[c].id;
+        const render = copy.sampleLabels?.[id];
+        if (copy.sampleLabels && render) {
+          // Formatting can be replayed on another locale. A replacement is user data.
+          if (preserveSampleFormatting) copy.sampleLabels[id] = () => fn(render());
+          else delete copy.sampleLabels[id];
+        }
         copy[c] = after;
         changed++;
       }
@@ -43,8 +54,8 @@ function mapCells(
   return { dataset: changed ? { columns: ds.columns, rows } : ds, changed };
 }
 
-function noChange(ds: Dataset, summary: string): TransformResult {
-  return { dataset: ds, changed: 0, summary };
+function noChange(ds: Dataset, summary: Message): TransformResult {
+  return { dataset: ds, changed: 0, ...notice(summary) };
 }
 
 /* ------------------------------------------------------------------------ */
@@ -91,14 +102,14 @@ export function removeDuplicates(ds: Dataset, o: DuplicateOptions): TransformRes
   }
   const removed = ds.rows.length - rows.length;
   if (!removed) return noChange(ds, "No duplicate rows found.");
-  return { dataset: { columns: ds.columns, rows }, changed: removed, summary: `Removed ${plural(removed, "duplicate row")}.` };
+  return { dataset: { columns: ds.columns, rows }, changed: removed, ...notice(() => plural(removed, "Removed {count} duplicate row.", "Removed {count} duplicate rows.")) };
 }
 
 export function removeEmptyRows(ds: Dataset): TransformResult {
   const rows = ds.rows.filter((row) => !row.every(isBlank));
   const removed = ds.rows.length - rows.length;
   if (!removed) return noChange(ds, "No empty rows found.");
-  return { dataset: { columns: ds.columns, rows }, changed: removed, summary: `Removed ${plural(removed, "empty row")}.` };
+  return { dataset: { columns: ds.columns, rows }, changed: removed, ...notice(() => plural(removed, "Removed {count} empty row.", "Removed {count} empty rows.")) };
 }
 
 export function removeEmptyColumns(ds: Dataset): TransformResult {
@@ -107,8 +118,8 @@ export function removeEmptyColumns(ds: Dataset): TransformResult {
   if (!removed) return noChange(ds, "No empty columns found.");
   if (removed === ds.columns.length) return noChange(ds, "Every column is empty, so nothing was removed.");
   const columns = ds.columns.filter((_, c) => keep[c]);
-  const rows = ds.rows.map((row) => row.filter((_, c) => keep[c]));
-  return { dataset: { columns, rows }, changed: removed, summary: `Removed ${plural(removed, "empty column")}.` };
+  const rows = ds.rows.map((row) => projectRow(row, row.filter((_, c) => keep[c])));
+  return { dataset: { columns, rows }, changed: removed, ...notice(() => plural(removed, "Removed {count} empty column.", "Removed {count} empty columns.")) };
 }
 
 export type FilterOperator =
@@ -205,10 +216,13 @@ export function filterRows(ds: Dataset, o: FilterOptions): TransformResult {
   const rows = ds.rows.filter((row) => (o.mode === "keep" ? predicate(row) : !predicate(row)));
   const removed = ds.rows.length - rows.length;
   if (!removed) return noChange(ds, "The filter did not remove any rows.");
+  const remaining = rows.length;
   return {
     dataset: { columns: ds.columns, rows },
     changed: removed,
-    summary: `Filtered out ${plural(removed, "row")}; ${plural(rows.length, "row")} remain.`,
+    ...notice(() => t("Filtered out {removed}. Remaining rows: {remaining}.", {
+      removed: plural(removed, "{count} row", "{count} rows"), remaining: formatCount(remaining),
+    })),
   };
 }
 
@@ -233,12 +247,13 @@ export function sortRows(ds: Dataset, columnId: string, direction: "asc" | "desc
     })
     .map((x) => x.row);
   const moved = rows.reduce((n, row, i) => n + (row !== ds.rows[i] ? 1 : 0), 0);
-  const name = ds.columns[c].name;
-  if (!moved) return noChange(ds, `Rows are already sorted by "${name}".`);
+  const column = ds.columns[c];
+  const name = () => column.generated?.() ?? column.name;
+  if (!moved) return noChange(ds, () => t('Rows are already sorted by "{name}".', { name: name() }));
   return {
     dataset: { columns: ds.columns, rows },
     changed: moved,
-    summary: `Sorted by "${name}" (${direction === "asc" ? "A → Z" : "Z → A"}).`,
+    ...notice(() => t('Sorted by "{name}" ({order}).', { name: name(), order: direction === "asc" ? "A → Z" : "Z → A" })),
   };
 }
 
@@ -248,8 +263,12 @@ export function editCell(ds: Dataset, rowIndex: number, columnId: string, value:
   if (ds.rows[rowIndex][c] === value) return noChange(ds, "Value unchanged.");
   const rows = ds.rows.slice();
   rows[rowIndex] = rows[rowIndex].slice();
+  if (ds.rows[rowIndex].sampleLabels) {
+    rows[rowIndex].sampleLabels = { ...ds.rows[rowIndex].sampleLabels };
+    delete rows[rowIndex].sampleLabels![columnId];
+  }
   rows[rowIndex][c] = value;
-  return { dataset: { columns: ds.columns, rows }, changed: 1, summary: "Cell updated." };
+  return { dataset: { columns: ds.columns, rows }, changed: 1, ...notice("Cell updated.") };
 }
 
 export function deleteRows(ds: Dataset, rowIndices: number[]): TransformResult {
@@ -257,7 +276,7 @@ export function deleteRows(ds: Dataset, rowIndices: number[]): TransformResult {
   const rows = ds.rows.filter((_, i) => !drop.has(i));
   const removed = ds.rows.length - rows.length;
   if (!removed) return noChange(ds, "No rows deleted.");
-  return { dataset: { columns: ds.columns, rows }, changed: removed, summary: `Deleted ${plural(removed, "row")}.` };
+  return { dataset: { columns: ds.columns, rows }, changed: removed, ...notice(() => plural(removed, "Deleted {count} row.", "Deleted {count} rows.")) };
 }
 
 /* ------------------------------------------------------------------------ */
@@ -270,8 +289,8 @@ export function renameColumn(ds: Dataset, columnId: string, name: string): Trans
   if (!col) return noChange(ds, "Column not found.");
   if (!trimmed) return noChange(ds, "Column names cannot be empty.");
   if (col.name === trimmed) return noChange(ds, "Name unchanged.");
-  const columns = ds.columns.map((c) => (c.id === columnId ? { ...c, name: trimmed } : c));
-  return { dataset: { columns, rows: ds.rows }, changed: 1, summary: `Renamed "${col.name}" to "${trimmed}".` };
+  const columns = ds.columns.map((c) => (c.id === columnId ? { id: c.id, name: trimmed } : c));
+  return { dataset: { columns, rows: ds.rows }, changed: 1, ...notice(() => t('Renamed "{name}" to "{newName}".', { name: col.generated?.() ?? col.name, newName: trimmed })) };
 }
 
 export function moveColumn(ds: Dataset, columnId: string, toIndex: number): TransformResult {
@@ -282,8 +301,9 @@ export function moveColumn(ds: Dataset, columnId: string, toIndex: number): Tran
   order.splice(from, 1);
   order.splice(to, 0, from);
   const columns = order.map((i) => ds.columns[i]);
-  const rows = ds.rows.map((row) => order.map((i) => row[i]));
-  return { dataset: { columns, rows }, changed: 1, summary: `Moved "${ds.columns[from].name}".` };
+  const rows = ds.rows.map((row) => projectRow(row, order.map((i) => row[i])));
+  const moved = ds.columns[from];
+  return { dataset: { columns, rows }, changed: 1, ...notice(() => t('Moved "{name}".', { name: moved.generated?.() ?? moved.name })) };
 }
 
 export function deleteColumns(ds: Dataset, columnIds: string[]): TransformResult {
@@ -292,11 +312,11 @@ export function deleteColumns(ds: Dataset, columnIds: string[]): TransformResult
   const removed = keep.filter((k) => !k).length;
   if (!removed) return noChange(ds, "No columns deleted.");
   if (removed === ds.columns.length) return noChange(ds, "At least one column must remain.");
-  const names = ds.columns.filter((c) => drop.has(c.id)).map((c) => `"${c.name}"`);
+  const first = ds.columns.find((c) => drop.has(c.id))!;
   return {
-    dataset: { columns: ds.columns.filter((_, i) => keep[i]), rows: ds.rows.map((row) => row.filter((_, i) => keep[i])) },
+    dataset: { columns: ds.columns.filter((_, i) => keep[i]), rows: ds.rows.map((row) => projectRow(row, row.filter((_, i) => keep[i]))) },
     changed: removed,
-    summary: removed === 1 ? `Deleted column ${names[0]}.` : `Deleted ${plural(removed, "column")}.`,
+    ...notice(() => removed === 1 ? t('Deleted column "{name}".', { name: first.generated?.() ?? first.name }) : plural(removed, "Deleted {count} column.", "Deleted {count} columns.")),
   };
 }
 
@@ -319,14 +339,17 @@ export function applyColumnLayout(ds: Dataset, layout: Column[]): TransformResul
   const reordered = order.some((o, i) => i > 0 && o < order[i - 1]);
   if (!deleted && !renamed && !reordered) return noChange(ds, "No column changes to apply.");
 
-  const columns = valid.map((c, i) => ({ id: c.id, name: names[i] }));
-  const rows = ds.rows.map((row) => order.map((i) => row[i]));
-  const parts: string[] = [];
-  if (renamed) parts.push(`renamed ${plural(renamed, "column")}`);
-  if (deleted) parts.push(`deleted ${plural(deleted, "column")}`);
-  if (reordered) parts.push("reordered columns");
-  const summary = parts.join(", ");
-  return { dataset: { columns, rows }, changed: deleted + renamed + (reordered ? 1 : 0), summary: summary[0].toUpperCase() + summary.slice(1) + "." };
+  const columns = valid.map((c, i) => ds.columns[order[i]].name === names[i] ? ds.columns[order[i]] : { id: c.id, name: names[i] });
+  const rows = ds.rows.map((row) => projectRow(row, order.map((i) => row[i])));
+  const describe = () => {
+    const parts: string[] = [];
+    if (renamed) parts.push(plural(renamed, "renamed {count} column", "renamed {count} columns"));
+    if (deleted) parts.push(plural(deleted, "deleted {count} column", "deleted {count} columns"));
+    if (reordered) parts.push(t("reordered columns"));
+    const summary = parts.join(locale() === "en" ? ", " : " · ");
+    return locale() === "en" ? summary[0].toUpperCase() + summary.slice(1) + "." : summary;
+  };
+  return { dataset: { columns, rows }, changed: deleted + renamed + (reordered ? 1 : 0), ...notice(describe) };
 }
 
 /* ------------------------------------------------------------------------ */
@@ -351,9 +374,9 @@ export function trimWhitespace(ds: Dataset, o: TrimOptions): TransformResult {
     if (o.removeLineBreaks) s = s.replace(/\s*[\r\n]+\s*/g, " ");
     if (o.collapseSpaces) s = s.replace(/[ \t]{2,}/g, " ");
     return s.trim();
-  });
+  }, true);
   if (!changed) return noChange(ds, "No extra whitespace found.");
-  return { dataset, changed, summary: `Cleaned whitespace in ${plural(changed, "cell")}.` };
+  return { dataset, changed, ...notice(() => plural(changed, "Cleaned whitespace in {count} cell.", "Cleaned whitespace in {count} cells.")) };
 }
 
 export type CaseMode = "upper" | "lower" | "title" | "sentence";
@@ -383,9 +406,9 @@ export function changeCase(ds: Dataset, columnIds: string[] | "all", mode: CaseM
         : mode === "title"
           ? toTitleCase
           : toSentenceCase;
-  const { dataset, changed } = mapCells(ds, columnIds, fn);
+  const { dataset, changed } = mapCells(ds, columnIds, fn, true);
   if (!changed) return noChange(ds, `All selected values are already ${CASE_LABELS[mode]}.`);
-  return { dataset, changed, summary: `Converted ${plural(changed, "cell")} to ${CASE_LABELS[mode]}.` };
+  return { dataset, changed, ...notice(() => plural(changed, "Converted {count} cell to {mode}.", "Converted {count} cells to {mode}.", { mode: t(CASE_LABELS[mode]) })) };
 }
 
 export interface FindReplaceOptions {
@@ -403,7 +426,7 @@ function escapeRegExp(s: string) {
 
 /** Returns a matcher, or an error message when the options are invalid. */
 export function buildFindRegex(o: Pick<FindReplaceOptions, "find" | "matchCase" | "wholeCell" | "useRegex">): RegExp | string {
-  if (o.find === "" && !o.wholeCell) return "Enter text to find, or enable “Match entire cell” to fill empty cells.";
+  if (o.find === "" && !o.wholeCell) return t("Enter text to find, or enable “Match entire cell” to fill empty cells.");
   const source = o.useRegex ? o.find : escapeRegExp(o.find);
   try {
     const body = o.wholeCell ? `^(?:${source})$` : source;
@@ -416,7 +439,9 @@ export function buildFindRegex(o: Pick<FindReplaceOptions, "find" | "matchCase" 
       return new RegExp(body, flags);
     }
   } catch (err) {
-    return `Invalid regular expression: ${err instanceof Error ? err.message : String(err)}`;
+    return locale() === "en"
+      ? `Invalid regular expression: ${err instanceof Error ? err.message : String(err)}`
+      : t("Invalid regular expression. Check the pattern and try again.");
   }
 }
 
@@ -436,7 +461,7 @@ export function countMatches(ds: Dataset, o: FindReplaceOptions): number {
 
 export function findReplace(ds: Dataset, o: FindReplaceOptions): TransformResult {
   const re = buildFindRegex(o);
-  if (typeof re === "string") return noChange(ds, re);
+  if (typeof re === "string") return noChange(ds, () => String(buildFindRegex(o)));
   const replacement = o.useRegex ? o.replace : o.replace.replace(/\$/g, "$$$$");
   const { dataset, changed } = mapCells(ds, o.columnIds, (v) => {
     if (o.find === "") return v === "" ? o.replace : v;
@@ -444,14 +469,14 @@ export function findReplace(ds: Dataset, o: FindReplaceOptions): TransformResult
     return v.replace(re, replacement);
   });
   if (!changed) return noChange(ds, "No matches found.");
-  return { dataset, changed, summary: `Replaced values in ${plural(changed, "cell")}.` };
+  return { dataset, changed, ...notice(() => plural(changed, "Replaced values in {count} cell.", "Replaced values in {count} cells.")) };
 }
 
 export function cleanPhones(ds: Dataset, columnIds: string[], o: PhoneOptions): TransformResult {
   if (columnIds.length === 0) return noChange(ds, "Select at least one phone column.");
   const { dataset, changed } = mapCells(ds, columnIds, (v) => cleanPhoneValue(v, o));
   if (!changed) return noChange(ds, "Phone numbers are already clean.");
-  return { dataset, changed, summary: `Cleaned ${plural(changed, "phone number")}.` };
+  return { dataset, changed, ...notice(() => plural(changed, "Cleaned {count} phone number.", "Cleaned {count} phone numbers.")) };
 }
 
 /** Distinct values of a column with counts, most frequent first. */
@@ -467,7 +492,7 @@ export function distinctValues(ds: Dataset, columnId: string, limit = 1000): { v
 
 /** Guesses which columns hold phone numbers, from the header and the values. */
 export function guessPhoneColumns(ds: Dataset): string[] {
-  const byName = ds.columns.filter((c) => /phone|mobile|cell|tel|fax|whatsapp/i.test(c.name)).map((c) => c.id);
+  const byName = ds.columns.filter((c) => /phone|mobile|cell|tel|fax|whatsapp/i.test(c.name) || c.name === t("Phone") || c.name === t("Rep Phone")).map((c) => c.id);
   if (byName.length) return byName;
   const sample = ds.rows.slice(0, 200);
   return ds.columns
