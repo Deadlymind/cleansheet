@@ -161,7 +161,7 @@ function ColumnSelect({
         </SelectTrigger>
         <SelectContent>
           {columns.map((c) => (
-            <SelectItem key={c.id} value={c.id}>
+            <SelectItem translate="no" key={c.id} value={c.id}>
               {c.name}
             </SelectItem>
           ))}

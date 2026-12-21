@@ -68,7 +68,7 @@ export function ColumnPicker({
                 }
               />
               <Label htmlFor={`${id}-${c.id}`} className="min-w-0 truncate text-sm font-normal" title={c.name}>
-                {c.name}
+                <bdi translate="no">{c.name}</bdi>
               </Label>
             </div>
           ))}

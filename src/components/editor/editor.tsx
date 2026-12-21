@@ -1,5 +1,6 @@
 "use client";
 
+import { LanguageMenu } from "../../app/language";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -371,7 +372,7 @@ export function Editor() {
             <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
             <div className="flex min-w-0 items-center gap-2">
               <FileSpreadsheet className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
-              <span className="max-w-[9rem] truncate text-sm font-medium sm:max-w-[16rem]" title={state.source.name}>
+              <span translate="no" className="max-w-[9rem] truncate text-sm font-medium sm:max-w-[16rem]" title={state.source.name}>
                 {state.source.name}
               </span>
               <Badge variant="secondary" className="hidden tabular md:inline-flex">
@@ -453,6 +454,8 @@ export function Editor() {
               </Button>
             </>
           )}
+          <LanguageMenu />
+
           <ThemeToggle />
         </div>
       </header>
@@ -633,7 +636,7 @@ function EmptyState({
                 </span>
                 <span className="grid gap-1">
                   <span className="text-sm font-medium">
-                    {s.title} <span className="font-normal text-muted-foreground">· {s.name}</span>
+                    {s.title} <span className="font-normal text-muted-foreground">· <bdi translate="no">{s.name}</bdi></span>
                   </span>
                   <span className="text-xs text-muted-foreground">{s.description}</span>
                 </span>
@@ -652,4 +655,3 @@ function EmptyState({
     </div>
   );
 }
-

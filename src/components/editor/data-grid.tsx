@@ -153,7 +153,7 @@ export function DataGrid(props: DataGridProps) {
           return (
             <div
               key={col.id}
-              role="gridcell"
+              role="gridcell" data-user-content=""
               className={cn(
                 "relative flex shrink-0 items-center border-r border-border/50 px-2.5 text-[13px] leading-none whitespace-pre",
                 row[c] === "" && "bg-muted/25",
@@ -366,7 +366,7 @@ function HeaderCell(p: HeaderCellProps) {
           }}
         />
       ) : (
-        <span className="min-w-0 flex-1 truncate" title={`${p.name} — double-click to rename`} onDoubleClick={startRename}>
+        <span translate="no" className="min-w-0 flex-1 truncate" title={`${p.name} — double-click to rename`} onDoubleClick={startRename}>
           {p.name}
         </span>
       )}
@@ -388,7 +388,7 @@ function HeaderCell(p: HeaderCellProps) {
             keepFocus.current = false;
           }}
         >
-          <DropdownMenuLabel className="truncate">{p.name}</DropdownMenuLabel>
+          <DropdownMenuLabel className="truncate"><bdi translate="no">{p.name}</bdi></DropdownMenuLabel>
           <DropdownMenuItem onSelect={startRename}>
             <Pencil /> Rename
           </DropdownMenuItem>
