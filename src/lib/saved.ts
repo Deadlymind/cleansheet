@@ -1,12 +1,10 @@
 /** What this app keeps in the browser's storage: the work in the editor with its files, and a list of all of it for the privacy page. */
-import { readKey, removeKey, writeKey } from "@/kit";
+import { asideOf, readKey, removeKey, writeKey } from "@/kit";
 import { savedProgrammes } from "./programmes";
 
 /** The work in the editor, the files that belong to it, and the table that was open before with its work. */
 export const editorKeys = { work: "editor", files: "editor-file", last: "editor-last" } as const;
 const batchKey = "batch";
-/** Where the kit puts the work of a second tab. */
-const asideOf = (key: string): string => `${key}~other`;
 
 const read = (key: string): Promise<unknown> => readKey<unknown>(key).catch(() => undefined);
 const filesIn = (value: unknown): File[] => (Array.isArray(value) ? value : [value]).filter((one) => one instanceof File);
@@ -40,6 +38,6 @@ export async function whatIsSaved(): Promise<Saved> {
 }
 
 export async function clearSaved(): Promise<void> {
-  const keys = [...Object.values(editorKeys), asideOf(editorKeys.work), batchKey, asideOf(batchKey), "programmes"];
+  const keys = [...Object.values(editorKeys), batchKey, "programmes"];
   await Promise.all(keys.map((key) => removeKey(key).catch(() => undefined)));
 }

@@ -33,7 +33,7 @@ const drawings = {
   lookup: [circle, "M19 14.4a4.6 4.6 0 1 1-9.2 0 4.6 4.6 0 0 1 9.2 0ZM17.8 17.8l4.4 4.4"],
   cloud: ["M9.4 24.5a5.9 5.9 0 0 1-.6-11.8 8 8 0 0 1 15.3 1.9 5 5 0 0 1-.7 9.9H9.4Z"],
   account: [square, "M16 10a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4ZM10.4 22.6c.5-2.6 2.5-3.8 5.6-3.8s5.1 1.2 5.6 3.8"],
-  unknown: [square],
+  odd: [tub, "M13.3 16.4a2.8 2.8 0 1 1 4.3 2.4c-1 .6-1.6 1-1.6 1.9", "M16 23.9h.01"],
 } as const;
 export type SymbolName = keyof typeof drawings;
 

@@ -77,6 +77,28 @@ describe("many files", () => {
     expect(next.look().map((item) => [item.file.name, item.sheet, item.state])).toEqual([["q3.xlsx", "Sales Reps", "done"], ["a.csv", "", "done"]]);
     expect(next.files()).toEqual(kept);
   });
+  it("hangs tables up again where they were", async () => {
+    const queue = new Queue(machine(), words);
+    queue.add(["a", "b", "c"].map((name) => file(`${name}.csv`, "Name\n Ada \n")));
+    await quiet(queue);
+    const names = () => queue.look().map((item) => item.file.name);
+    const back = queue.remove([queue.look()[1].id]);
+    queue.add([file("d.csv", "Name\nBo\n")]);
+    expect(names()).toEqual(["a.csv", "c.csv", "d.csv"]);
+    // The programme may have changed in the meantime.
+    queue.use(makeProgramme("p", "Nothing", [], []));
+    back();
+    back();
+    expect(names()).toEqual(["a.csv", "b.csv", "c.csv", "d.csv"]);
+    await quiet(queue);
+    expect(queue.look().map((item) => item.washed?.corner.after.rows[0][0])).toEqual([" Ada ", " Ada ", " Ada ", "Bo"]);
+    const all = queue.clear();
+    expect(queue.files()).toEqual([]);
+    all();
+    await quiet(queue);
+    expect(names()).toEqual(["a.csv", "b.csv", "c.csv", "d.csv"]);
+    expect(queue.files()).toHaveLength(4);
+  });
   it("goes on without a file whose search pattern takes too long, and washes the others again", async () => {
     let real = new Machine();
     const asked: string[] = [];
@@ -125,5 +147,29 @@ describe("many files", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(queue.look()).toEqual([]);
     expect(forgotten).toEqual([id, id]);
+  });
+  it("washes a table again that was taken off and hung up while it was in the wash", async () => {
+    const real = new Machine();
+    let washes = 0;
+    let open: () => void = () => undefined;
+    const slow = {
+      call: async <Kind extends Call>(call: Kind, input: Calls[Kind]["in"]): Promise<Calls[Kind]["out"]> => {
+        const answer = (await real.answer(call, input)) as Calls[Kind]["out"];
+        // The answer takes a while. By then the table has been forgotten.
+        if (call === "batch" && (washes += 1) === 1) await new Promise<void>((resolve) => (open = resolve));
+        return answer;
+      },
+    };
+    const queue = new Queue(slow, words);
+    queue.add([file("a.csv", "Name\nAda\n")]);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const [{ id }] = queue.look();
+    queue.remove([id])();
+    expect(queue.look()).toMatchObject([{ id, state: "waiting" }]);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    open();
+    await quiet(queue);
+    expect(washes).toBe(2);
+    expect((await slow.call("gather", { ids: [id], options: exportDefaults, source: null, name: "all" })).rows).toBe(1);
   });
 });

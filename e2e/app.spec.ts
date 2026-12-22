@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { copied, paste } from "./paste";
 import { overflow, settle, shoot, sizes, watch } from "./site";
 
 type Upload = { name: string; mimeType: string; buffer: Buffer };
@@ -123,6 +124,46 @@ test("is written in with the keyboard alone, and keeps the work after a reload",
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("pets.csv");
   await expect(size(page)).toContainText("2 rows");
   expect(await lines(page)).toEqual(["Name,Kind,Age", "Minka,cat,3", "Rexy,dog,5"]);
+  expect(problems).toEqual([]);
+});
+
+test("opens cells that were copied in a spreadsheet", async ({ page }) => {
+  const problems = watch(page);
+  const name = page.getByRole("heading", { level: 1 });
+  await page.goto("/");
+  await settle(page);
+  await paste(page, "Name\tTown\r\n Ada \tYork\r\nBo\tLeeds\r\n");
+  await page.waitForURL("**/editor/");
+  await expect(name).toHaveText("Pasted table.csv", { timeout: 20_000 });
+  await looked(page);
+  await expect(headings(page)).toHaveText(["Name", "Town"]);
+  await expect(size(page)).toContainText("2 rows");
+  // In a table of one's own they go into the cells, and can still become a table.
+  await paste(page, "Name\tTown\r\nCy\tHove\r\nDi\tDeal\r\n");
+  await expect(cell(page, 1, 1)).toHaveText("Hove");
+  await expect(page.getByText("The part that would have been outside the table was left out.")).toBeVisible();
+  await page.getByRole("button", { name: "Open it as a table of its own" }).click();
+  await expect(cell(page, 1, 1)).toHaveText("Deal", { timeout: 20_000 });
+  await looked(page);
+  expect(await lines(page)).toEqual(["Name,Town", "Cy,Hove", "Di,Deal"]);
+  // Nobody wants to mend the sample with them.
+  await open(page, "contacts");
+  await paste(page, "Pet\tAge\r\nMilo\t3\r\n");
+  await expect(name).toHaveText("Pasted table.csv", { timeout: 20_000 });
+  await expect(headings(page)).toHaveText(["Pet", "Age"]);
+  const fromMenu = async () => {
+    await name.getByRole("button").click();
+    await page.getByRole("menuitem", { name: "Paste a table" }).click();
+  };
+  await copied(page, null);
+  await fromMenu();
+  await expect(page.getByText("The browser did not let this page see what you have copied.")).toBeVisible();
+  await copied(page, "only a word");
+  await fromMenu();
+  await expect(page.getByText("What you have copied is no table.")).toBeVisible();
+  await copied(page, "Tea;Cups\nGreen;2\nMint;4\n");
+  await fromMenu();
+  await expect(headings(page)).toHaveText(["Tea", "Cups"], { timeout: 20_000 });
   expect(problems).toEqual([]);
 });
 
@@ -351,7 +392,7 @@ test("filters by day, and writes down everything it has changed", async ({ page 
   await label(page).getByLabel("Date", { exact: true }).fill("2026-03-10");
   await expect(label(page).getByRole("status")).toHaveText("Matching rows: 1 of 4. Remaining rows: 2.");
   // The 3rd of April or the 4th of March: that row stays, and the tool says why.
-  await expect(label(page).getByRole("listitem").filter({ hasText: "03/04/2026" })).toContainText(/April.* or March/);
+  await expect(label(page).getByRole("listitem").filter({ hasText: "03/04/2026" })).toContainText("3 April 2026 or 4 March 2026");
   await expect(label(page).getByRole("listitem").filter({ hasText: "soon" })).toBeVisible();
   await settle(page, 300);
   await shoot(page, "app-filter-date");

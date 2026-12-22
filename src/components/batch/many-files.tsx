@@ -17,6 +17,7 @@ import { locale, t } from "@/i18n";
 import { fileName, save, toast, useCommands, useDraft, useIntake } from "@/kit";
 import { amount, counted } from "@/lib/figures";
 import { collect } from "@/lib/hand-over";
+import { usePastedTable } from "@/lib/pasted";
 import { keepProgramme, onProgrammes, savedProgrammes } from "@/lib/programmes";
 import { suggestForSociety } from "@/lib/society";
 import { faultFrom, MachineClient } from "@/machine/client";
@@ -86,6 +87,8 @@ export function ManyFiles() {
   };
   const intake = useIntake({ accept: `${acceptedFiles},.json`, multiple: true, dropText: t("Drop to hang them on the line"), onFiles: (files) => void take(files) });
 
+  usePastedTable((table) => add([table]));
+
   const work = useMemo((): Kept | null => (own.length && own.reduce((sum, { file }) => sum + file.size, 0) <= keptMost ? { files: own, choice, options: chosen, together, source } : null), [own, choice, chosen, together, source]);
   const restored = useRef(false);
   const draft = useDraft<Kept>("batch", work, (kept) => {
@@ -100,20 +103,36 @@ export function ManyFiles() {
     setChoice(asked() ?? (kept.choice === sampleId ? basic : kept.choice));
     queue.add(kept.files.filter(({ file }) => file instanceof File));
   });
-  const clear = () => {
-    queue.clear();
-    void draft.forget();
-  };
-  const remove = (gone: readonly Item[]) => {
-    queue.remove(gone.map((item) => item.id));
+  const line = useRef<HTMLUListElement>(null);
+  const adding = useRef<HTMLButtonElement>(null);
+  /** Takes tables off the line. The button that was pressed goes with them, so the keyboard goes on at what hangs there now. */
+  const remove = (gone: readonly Item[], place = 0) => {
+    const back = queue.remove(gone.map((item) => item.id));
     if (!queue.files().length) void draft.forget();
+    requestAnimationFrame(() => {
+      const places = line.current?.querySelectorAll<HTMLElement>(".hanging-off, .hanging-free");
+      (places?.[Math.min(place, places.length - 1)] ?? adding.current)?.focus();
+    });
+    return back;
   };
+  const say = (text: string, back: () => void) => toast(text, { id: "line", action: { label: t("Undo"), onClick: back } });
+  const clear = () => say(t("Cleared the line"), remove(items));
   /** Workbooks that are made alike have a worksheet of the same name each. One word takes all of them off. */
   const takeOff = (item: Item) => {
-    remove([item]);
-    const { sheet } = item;
+    const { file, sheet } = item;
+    const place = items.indexOf(item);
+    const back = remove([item], place);
+    const text = t("Took “{name}” off the line", { name: sheet || file.name });
     const alike = sheet ? items.filter((other) => other.sheet === sheet && other.book !== item.book) : [];
-    if (sheet && alike.length) toast.info(t("Took “{name}” off the line", { name: sheet }), { id: "sheet", description: counted(alike.length, "{count} more file has a worksheet of this name.", "{count} more files have a worksheet of this name."), action: { label: t("Take them off too"), onClick: () => remove(alike) } });
+    if (!alike.length) return say(text, back);
+    const others = () => {
+      const more = remove(alike, place);
+      say(text, () => {
+        more();
+        back();
+      });
+    };
+    toast.info(text, { id: "line", description: counted(alike.length, "{count} more file has a worksheet of this name.", "{count} more files have a worksheet of this name."), action: { label: t("Take them off too"), onClick: others } });
   };
 
   useEffect(() => {
@@ -204,7 +223,7 @@ export function ManyFiles() {
         <div>
           <p>Hang up as many tables as you like. They all get the same programme, and every file tells you what came out of it.</p>
           <div className="batch-buttons">
-            <button type="button" className={samples || !items.length ? "btn btn-main" : "btn"} onClick={intake.pick}>
+            <button type="button" ref={adding} className={samples || !items.length ? "btn btn-main" : "btn"} onClick={intake.pick}>
               <FilePlus2 size={19} aria-hidden="true" />
               Add your files
             </button>
@@ -263,7 +282,7 @@ export function ManyFiles() {
 
         <section className="batch-line" aria-label="Files">
           {items.length ? (
-            <ul className="batch-files">
+            <ul className="batch-files" ref={line}>
               {items.map((item) => (
                 <Hanging key={item.id} item={item} onRemove={() => takeOff(item)} onSave={() => void downloadThese([item])} />
               ))}
@@ -360,7 +379,7 @@ function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void;
             <Download size={19} aria-hidden="true" />
           </button>
         ) : null}
-        <button type="button" className="icon-button" onClick={onRemove} aria-label={t("Take {name} off the line", { name })} title={t("Take off")}>
+        <button type="button" className="icon-button hanging-off" onClick={onRemove} aria-label={t("Take {name} off the line", { name })} title={t("Take off")}>
           <X size={19} aria-hidden="true" />
         </button>
       </div>

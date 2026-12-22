@@ -4,7 +4,7 @@
 
 **Live at [cleansheet.deadlymind.com](https://cleansheet.deadlymind.com)**
 
-Dirty tables go in, clean sheets come out. CleanSheet opens a CSV or Excel file, looks it over, says what is wrong with it and mends it, step by step or with one button. It runs entirely in the browser: no server, no account, no upload.
+Dirty tables go in, clean sheets come out. CleanSheet opens a CSV or Excel file, or cells pasted from a spreadsheet, looks it over, says what is wrong with it and mends it, step by step or with one button. It runs entirely in the browser: no server, no account, no upload.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Dirty tables go in, clean sheets come out. CleanSheet opens a CSV or Excel file,
 
 **Works like a spreadsheet.** Type into cells, copy and paste blocks to and from Excel, move with the keyboard, drag columns by their pegs, search the rows. A click on a heading shows how full the column is, how its values are spread and in how many ways they are written.
 
-**Reads what is there.** CSV, TSV and TXT with the separator, the encoding (UTF-8, UTF-16 and 15 older ones) and the line with the headings found automatically, and `.xlsx`, `.xlsm`, `.xls` and `.ods` with all their sheets. Leading zeros stay. Out come CSV, TSV, Excel or JSON.
+**Reads what is there.** CSV, TSV and TXT with the separator, the encoding (UTF-8, UTF-16 and 15 older ones) and the line with the headings found automatically, and `.xlsx`, `.xlsm`, `.xls` and `.ods` with all their sheets. No file is needed either: copied cells open as a table when they are pasted, and the clean table can be copied back. Leading zeros stay. Out come CSV, TSV, Excel or JSON.
 
 Light and dark, 20 languages, right to left where it belongs, and it works offline once it has been opened.
 

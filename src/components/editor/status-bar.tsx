@@ -115,10 +115,14 @@ export function StatusBar({ desk }: { desk: Desk }) {
           <CloudOff size={17} aria-hidden="true" />
           {t("Not kept: this browser gives the page no room")}
         </p>
-      ) : file.savedAt || !file.opened?.sample ? (
-        <p className="status-saved">
+      ) : file.savedAt || file.pending || !file.opened?.sample ? (
+        <p className="status-saved" data-pending={file.pending || undefined}>
           <Check size={17} strokeWidth={2.6} aria-hidden="true" />
-          {t("Kept in this browser")}
+          {/* Both keep their room, so that nothing beside them moves. */}
+          <span className="status-either">
+            <span>{t("Kept in this browser")}</span>
+            <span>{t("Saving…")}</span>
+          </span>
         </p>
       ) : (
         <p className="status-saved">{t("Sample data")}</p>

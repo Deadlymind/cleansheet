@@ -19,9 +19,14 @@ export const typeFor = (kind: FileKind): string => ({ csv: "text/csv;charset=utf
 /** Rows are written in portions: one text of hundreds of megabytes would be too long for the browser. */
 const portion = 20_000;
 
-export function toText(table: Table, separator: string, mark: boolean, lineEnd = "\r\n"): string[] {
+/** Quotes keep a text one cell that would fall apart without them. */
+const quoting = (separator: string): ((value: string) => string) => {
   const special = new RegExp(`["\\r\\n${separator === "|" ? "\\|" : separator}]|^\\s|\\s$`);
-  const quote = (value: string) => (special.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  return (value) => (special.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+};
+
+export function toText(table: Table, separator: string, mark: boolean, lineEnd = "\r\n"): string[] {
+  const quote = quoting(separator);
   const alone = table.columns.length === 1;
   const parts = [(mark ? "\ufeff" : "") + table.columns.map(({ name }) => quote(name)).join(separator)];
   for (let start = 0; start < table.rows.length; start += portion) {
@@ -65,6 +70,15 @@ export function fromClipboard(text: string): string[][] {
     }
   }
   return rows;
+}
+
+/** Copied cells as a file of their own. Null when they are no table: that takes headings and at least one row. */
+export function fileFromClipboard(text: string, name: string): File | null {
+  const rows = fromClipboard(text);
+  if (rows.filter((row) => row.some((cell) => cell.trim())).length < 2) return null;
+  // Lines without tabs may be written like a CSV file. How exactly is found out when the file is read.
+  const content = text.includes("\t") ? rows.map((row) => row.map(quoting(",")).join(",")).join("\r\n") : text;
+  return new File([content], `${name}.csv`, { type: "text/csv" });
 }
 
 const plainNumber = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,10})?$/;

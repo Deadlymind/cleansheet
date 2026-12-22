@@ -22,7 +22,7 @@ export const findingLooks: Record<FindingKind, { name: string; symbol: SymbolNam
   similar: { name: "Odd spellings", symbol: "similar" },
   doubles: { name: "Duplicate rows", symbol: "doubles" },
   sameKey: { name: "Repeated entries", symbol: "doubles" },
-  strays: { name: "Cells that do not fit", symbol: "unknown" },
+  strays: { name: "Cells that do not fit", symbol: "odd" },
   lost: { name: "Lost letters", symbol: "letters" },
 };
 

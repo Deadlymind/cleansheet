@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, Download, FileClock, FolderOpen, Redo2, RotateCcw, ScanText, Search, Table2, Undo2, X } from "lucide-react";
+import { ChevronDown, ClipboardPaste, Download, FileClock, FolderOpen, Redo2, RotateCcw, ScanText, Search, Table2, Undo2, X } from "lucide-react";
 import { type RefObject, useId, useRef, useState } from "react";
 import { stepLooks } from "@/components/steps/words";
 import { CareSymbol, type SymbolName } from "@/components/symbols";
@@ -39,6 +39,7 @@ export function DeskBar({ desk, field }: { desk: Desk; field: RefObject<HTMLInpu
   const icon = (Icon: typeof Search) => <Icon size={19} strokeWidth={2.1} aria-hidden="true" />;
   const fileItems: Item[] = [
     { id: "open", title: t("Open another file"), icon: icon(FolderOpen), run: file.intake.pick },
+    { id: "paste", title: t("Paste a table"), icon: icon(ClipboardPaste), run: file.openCopied },
     ...(file.last ? [{ id: "last", title: t("Back to {name}", { name: file.last }), icon: icon(FileClock), run: file.goBack }] : []),
     { id: "reading", title: t("How this file is read"), icon: icon(ScanText), run: () => desk.show({ kind: "reading" }), apart: true },
     { id: "restore", title: t("Restore original data"), icon: icon(RotateCcw), run: desk.restore, disabled: !steps.length },

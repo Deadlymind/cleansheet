@@ -39,6 +39,10 @@ export class Queue {
   /** Goes up with every change of programme, so that late answers can be told apart. */
   private round = 0;
   private busy = false;
+  /** The table that is in the wash. */
+  private inside = "";
+  /** It was taken off and hung up again meanwhile, so the machine has been told to forget what comes out. */
+  private twice = false;
 
   /** The samples hang on the line from the start, and go in with the first call of `use` or `go`. */
   constructor(
@@ -92,15 +96,24 @@ export class Queue {
     this.go();
   }
 
-  remove(ids: readonly string[]): void {
-    const goes = ({ id }: Item) => ids.includes(id);
-    this.forget(this.items.filter(goes));
-    this.set(this.items.filter((item) => !goes(item)));
+  /** Takes tables off the line. What it returns hangs them up again where they were, and washes them once more. */
+  remove(ids: readonly string[]): () => void {
+    const before = this.items;
+    const gone = before.filter(({ id }) => ids.includes(id));
+    this.forget(gone);
+    this.set(before.filter((item) => !gone.includes(item)));
+    return () => {
+      const back = gone.filter(({ id }) => !this.items.some((item) => item.id === id)).map((item): Item => ({ ...item, state: "waiting", fault: null }));
+      const places = new Map(before.map(({ id }, place) => [id, place]));
+      const placeOf = ({ id }: Item) => places.get(id) ?? before.length;
+      this.twice ||= back.some(({ id }) => id === this.inside);
+      this.set([...back, ...this.items].sort((one, other) => placeOf(one) - placeOf(other)));
+      this.go();
+    };
   }
 
-  clear(): void {
-    this.forget(this.items);
-    this.set([]);
+  clear(): () => void {
+    return this.remove(this.items.map(({ id }) => id));
   }
 
   /** Null is the basic wash: everything that is safe to do. */
@@ -127,12 +140,14 @@ export class Queue {
       const { id, book, sheet, file } = next;
       const { round, programme } = this;
       const searches = programme?.steps.some((step) => step.kind === "replace" && step.pattern);
+      this.inside = id;
+      this.twice = false;
       this.change(id, { state: "washing" });
       try {
         const washed = await this.machine.call("batch", { id, book, sheet: sheet || null, name: file.name, file, ...this.words(), programme }, searches ? this.patience(file) : undefined);
         // Taken off the line in the meantime: the machine need not keep it.
         if (!this.items.some((item) => item.id === id)) void this.machine.call("forget", { ids: [id] }).catch(() => undefined);
-        else if (round === this.round) this.hang(id, washed);
+        else if (round === this.round && !this.twice) this.hang(id, washed);
       } catch (error) {
         const fault = faultFrom(error);
         // The machine had to be stopped, and everything it had washed went with it.
@@ -140,6 +155,7 @@ export class Queue {
         if (round === this.round) this.change(id, { state: "failed", washed: null, fault });
       }
     }
+    this.inside = "";
     this.busy = false;
   }
 

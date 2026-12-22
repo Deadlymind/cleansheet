@@ -374,6 +374,20 @@
 .status-saved svg {
   color: var(--mint-ink);
 }
+.status-either {
+  display: grid;
+}
+.status-either > span {
+  grid-area: 1 / 1;
+}
+.status-saved:not([data-pending]) .status-either > :last-child,
+.status-saved[data-pending] :is(svg, .status-either > :first-child) {
+  visibility: hidden;
+}
+/* Messages stay clear of the lower edge. */
+body:has(.desk) {
+  --k-toast-bottom: 52px;
+}
 .status-saved[data-refused] {
   color: var(--red-ink);
   font-weight: 700;
@@ -616,11 +630,11 @@
   }
 
   /* Messages stay clear of the dock and of an open sheet. */
-  body:has(.dock) .k-toasts {
-    bottom: 74px;
+  body:has(.desk) {
+    --k-toast-bottom: 74px;
   }
-  body:has(.desk[data-panel]) .k-toasts {
-    bottom: calc(min(56dvh, 520px) + 14px);
+  body:has(.desk[data-panel]) {
+    --k-toast-bottom: calc(min(56dvh, 520px) + 14px);
   }
 
   .status {

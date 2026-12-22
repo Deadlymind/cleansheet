@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookRows, endingFor, exportDefaults, fromClipboard, sheetName, toBook, toClipboard, toFile, toJson, toText } from "./export";
+import { bookRows, endingFor, exportDefaults, fileFromClipboard, fromClipboard, sheetName, toBook, toClipboard, toFile, toJson, toText } from "./export";
 import { openSource, readTable } from "./read";
 import { type Table, tableOf } from "./table";
 
@@ -56,6 +56,21 @@ describe("writing files", () => {
     ['"a" b\tc', [['"a" b', "c"]]],
   ])("reads what other programs have copied: %j", (text, rows) => {
     expect(fromClipboard(text)).toEqual(rows);
+  });
+  it.each<[string, string | null]>([
+    ["", null],
+    ["one word", null],
+    ["a\tb\n", null],
+    // One cell with two lines
+    ['"a\nb"', null],
+    ["a\n\n \n", null],
+    ['Name\tNote\r\nAda\t"a, b"\r\n\t\r\nBo\t"x\ny"\r\n', 'Name,Note\r\nAda,"a, b"\r\n,\r\nBo,"x\ny"'],
+    ["Name;Note\nAda;1,5\n", "Name;Note\nAda;1,5\n"],
+    ["ada@example.org\nbo@example.org", "ada@example.org\nbo@example.org"],
+  ])("makes a file out of copied cells: %j", async (text, content) => {
+    const file = fileFromClipboard(text, "Pasted");
+    expect(file && (await file.text())).toBe(content);
+    if (file) expect(file.name).toBe("Pasted.csv");
   });
   it("finds good names", () => {
     expect(endingFor({ kind: "csv", separator: "\t" })).toBe("tsv");

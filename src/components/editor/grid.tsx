@@ -5,6 +5,7 @@ import { Pulley } from "@/components/line-parts";
 import { columnsOf } from "@/engine/programme";
 import { t } from "@/i18n";
 import { isWriting } from "@/kit";
+import { textFrom } from "@/lib/pasted";
 import { vars } from "@/lib/vars";
 import type { ShownColumn } from "@/machine/types";
 import { useLocale } from "@/use-locale";
@@ -71,8 +72,8 @@ export function Grid({ desk, ref }: { desk: Desk; ref: Ref<GridHandle> }) {
   const resized = useEffectEvent(measure);
   // The browser sends what is pasted to the page when no text field has the focus, so it is caught there.
   const pasted = useEffectEvent((event: ClipboardEvent) => {
-    const text = event.clipboardData?.getData("text/plain");
-    if (!text || document.activeElement !== scroller.current) return;
+    const text = textFrom(event);
+    if (!text) return;
     event.preventDefault();
     desk.pasteText(text);
   });

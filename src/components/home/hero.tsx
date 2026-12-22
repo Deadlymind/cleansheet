@@ -8,6 +8,7 @@ import { acceptedFiles } from "@/engine/read";
 import { t } from "@/i18n";
 import { useIntake } from "@/kit";
 import { handOver } from "@/lib/hand-over";
+import { usePastedTable } from "@/lib/pasted";
 import { vars } from "@/lib/vars";
 import { useLocale } from "@/use-locale";
 import { CareLabel, countOf } from "./care-label";
@@ -44,6 +45,11 @@ export function Hero() {
       handOver(files);
       router.push(files.length > 1 ? "/batch/" : "/editor/");
     },
+  });
+
+  usePastedTable((table) => {
+    handOver([table]);
+    router.push("/editor/");
   });
 
   useEffect(() => {
@@ -147,11 +153,12 @@ export function Hero() {
               <FolderOpen size={19} aria-hidden="true" />
               Open your own file
             </button>
+            <p>Or paste the cells you have copied in a spreadsheet.</p>
           </div>
         </div>
       </div>
 
-      <div className="line" ref={line} style={vars({ "--at": stage, "--time": `${time}ms` })} data-playing={playing || undefined}>
+      <div className="line" ref={line} style={vars({ "--at": stage, "--time": `${time}ms` })} data-untouched={state.untouched || undefined}>
         <span className="rope rope-pull" />
         <Pulley className="pulley pulley-near" />
         <Pulley className="pulley pulley-far" />

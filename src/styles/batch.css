@@ -236,8 +236,8 @@
   background: var(--sky-2);
 }
 /* Messages do not hide it. */
-body:has(.batch-out) .k-toasts {
-  bottom: 100px;
+body:has(.batch-out) {
+  --k-toast-bottom: 100px;
 }
 .batch-go {
   flex: 1;

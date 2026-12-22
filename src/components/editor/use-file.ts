@@ -11,6 +11,7 @@ import { isSample, sampleFile, type SampleId } from "@/engine/sample";
 import { locale, t } from "@/i18n";
 import { readKey, toast, useDraft, useHistory, useIntake, writeKey } from "@/kit";
 import { collect, handOver } from "@/lib/hand-over";
+import { tableFrom } from "@/lib/pasted";
 import { keepProgramme } from "@/lib/programmes";
 import { editorKeys, fileOf as storedFile, keepFile } from "@/lib/saved";
 import { faultFrom } from "@/machine/client";
@@ -143,6 +144,19 @@ export function useFile() {
     // A first file that cannot be read should not leave an empty page behind.
     if (!latest.current.opened) await open(await sampleFile("socks"), { sample: "socks" });
   };
+  /** Opens the cells that somebody has copied in a spreadsheet. */
+  const openCopied = async () => {
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      toast.error(t("The browser did not let this page see what you have copied."), { id: "paste", description: t("Paste it on the start page instead. There it opens as a table.") });
+      return;
+    }
+    const table = tableFrom(text);
+    if (table) await openOwn(table);
+    else toast.info(t("What you have copied is no table."), { id: "paste", description: t("Copy some cells in a spreadsheet, together with their headings.") });
+  };
   const goBack = async () => {
     const value = await readKey<{ file?: unknown; kept?: unknown }>(editorKeys.last).catch(() => undefined);
     const from = readKept(value?.kept);
@@ -240,8 +254,12 @@ export function useFile() {
     last,
     goBack: () => void goBack(),
     openSample: (id: SampleId) => void openSample(id),
+    openTable: (table: File) => void openOwn(table),
+    openCopied: () => void openCopied(),
     intake,
     savedAt: draft.savedAt,
+    /** A change waits to be written. */
+    pending: draft.pending,
     /** The browser has no room or gives none. */
     refused: draft.refused || unsafe,
   };

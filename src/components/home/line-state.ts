@@ -8,10 +8,12 @@ export type LineState = {
   fresh: readonly number[];
   playing: boolean;
   off: readonly DemoStep[];
+  /** Nobody has pulled yet, so the handle shows once which way it goes. */
+  untouched: boolean;
 };
 export type LineAction = { type: "to"; stage: number } | { type: "play" } | { type: "next" } | { type: "stop" } | { type: "switch"; step: DemoStep };
 
-export const lineStart: LineState = { stage: 0, fresh: [], playing: false, off: [] };
+export const lineStart: LineState = { stage: 0, fresh: [], playing: false, off: [], untouched: true };
 const end = demoSteps.length;
 
 function to(state: LineState, wanted: number): LineState {
@@ -21,7 +23,8 @@ function to(state: LineState, wanted: number): LineState {
   return { ...state, stage, fresh: [...state.fresh, ...Array.from({ length: stage - state.stage }, (_, index) => state.stage + index + 1)] };
 }
 
-export function lineReducer(state: LineState, action: LineAction): LineState {
+export function lineReducer(before: LineState, action: LineAction): LineState {
+  const state = action.type === "switch" ? before : { ...before, untouched: false };
   switch (action.type) {
     case "to":
       return { ...to(state, action.stage), playing: false };

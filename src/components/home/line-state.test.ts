@@ -16,6 +16,13 @@ describe("the washing line", () => {
     expect(after({ type: "to", stage: 99 }).stage).toBe(7);
     expect(after({ type: "to", stage: -1 }).stage).toBe(0);
   });
+  it("knows whether anybody has pulled yet", () => {
+    expect(after().untouched).toBe(true);
+    expect(after({ type: "switch", step: "dates" }).untouched).toBe(true);
+    // To take hold of the handle is enough.
+    expect(after({ type: "stop" }).untouched).toBe(false);
+    expect(after({ type: "to", stage: 2 }, { type: "to", stage: 0 })).toMatchObject({ stage: 0, untouched: false });
+  });
   it("runs by itself to the end, and starts with the dirt when it is clean", () => {
     let state = after({ type: "play" });
     for (let step = 0; step < 7; step += 1) state = lineReducer(state, { type: "next" });

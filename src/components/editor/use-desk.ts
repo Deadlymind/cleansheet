@@ -1,6 +1,6 @@
 "use client";
 /** What can be done with the open file, and what is on screen while it is done. The parts of the page get it as `desk`. */
-import { type RefObject, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { faultText, tellCut } from "@/components/faults";
 import { countText, stepLooks } from "@/components/steps/words";
 import { clip, endingFor, type ExportOptions, exportDefaults, fromClipboard, type Made, typeFor } from "@/engine/export";
@@ -12,6 +12,7 @@ import type { Column } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
 import { copy, fileName, save, toast } from "@/kit";
 import { amount, counted } from "@/lib/figures";
+import { tableFrom } from "@/lib/pasted";
 import { faultFrom } from "@/machine/client";
 import type { Ask, Stain } from "@/machine/types";
 import { widthKey } from "./kept";
@@ -19,7 +20,7 @@ import { at, type Box, boxOf, cellsIn, firstCell, fitting, type Selection, type 
 import { isReady, isTool, jobFor, kindsIn, type ToolKind } from "./tools/start-job";
 import type { OpenFile } from "./use-file";
 import { narrow } from "./use-media";
-import { addStep, namesAlong, newId, removeStep, replaceStep, sheetOf, switchStep, withSheet, type Work } from "./work";
+import { addStep, isTouched, namesAlong, newId, removeStep, replaceStep, sheetOf, switchStep, withSheet, type Work } from "./work";
 
 export type Panel =
   | { kind: "programme" | "tools" | "reading" | "export" | "programmes" }
@@ -38,6 +39,8 @@ export type GridHandle = {
 const byHand = 20_000;
 const noColumns: readonly Column[] = [];
 const isNarrow = () => window.matchMedia(narrow).matches;
+/** The clipboard of Windows writes line ends in its own way. */
+const evened = (text: string) => text.replace(/\r\n?/g, "\n");
 
 /** What the last change was called, to say what was undone. */
 function nameOfChange(before: Work, after: Work): string {
@@ -60,6 +63,8 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   const [note, setNote] = useState<string | { from: Work; undid: boolean }>("");
   const [making, setMaking] = useState(false);
   const [allSheets, setAllSheets] = useState(false);
+  /** What was last copied here. */
+  const copied = useRef("");
 
   const { sheet } = work;
   const { reading, steps } = sheetOf(work);
@@ -292,11 +297,15 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     // Some browsers only allow copying at the very moment of the key press, so what is on screen is not asked for again.
     const near = !headings && rows.length === box.bottom + 1 - box.top && rows.every((row) => row !== undefined);
     const text = near ? clip(rows.flatMap((row) => (row ? [row] : []))) : await source.machine.call("copy", { from: box.top, to: box.bottom + 1, columns: ids, headings });
+    copied.current = evened(text);
     const count = cellsIn(box);
     if (!(await copy(text, counted(count, "Copied {count} cell", "Copied {count} cells"))) || !cutting) return;
     void fillCells("");
   };
   const pasteText = async (text: string) => {
+    const table = evened(text) === copied.current ? null : tableFrom(text);
+    // Nobody pastes a table into an untouched sample to mend the sample.
+    if (table && opened?.sample && !isTouched(work)) return file.openTable(table);
     if (!box || !shown || !mayEdit()) return;
     const block = fromClipboard(text);
     if (block.length === 1 && block[0].length === 1) return fillCells(block[0][0]);
@@ -306,7 +315,8 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     const places = shown.columns.slice(box.left, box.left + wide);
     editCells(ids.flatMap((row, down) => places.map(({ id }, across) => ({ row, column: id, value: block[down][across] ?? "" }))));
     setSelection({ kind: "cells", anchor: { row: box.top, column: box.left }, active: { row: box.top + ids.length - 1, column: box.left + places.length - 1 } });
-    if (ids.length < block.length || places.length < wide) toast.info(t("The part that would have been outside the table was left out."), { id: "outside" });
+    if (ids.length < block.length || places.length < wide)
+      toast.info(t("The part that would have been outside the table was left out."), { id: "outside", ...(table && { action: { label: t("Open it as a table of its own"), onClick: () => file.openTable(table) } }) });
   };
   const seek = async (stain: Stain, column: string | null) => {
     const hit = await source.machine.call("seek", { stain, column, after: selection.active.row });

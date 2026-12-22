@@ -22,7 +22,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Which file formats are supported?",
-    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
+    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format, or paste the cells you have copied in a spreadsheet. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
     symbol: "columns",
   },
   {

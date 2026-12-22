@@ -61,8 +61,9 @@ test("can be pulled with the mouse", async ({ page }) => {
   expect(stage).toBeLessThan(5);
   // Let go, it rests at the knot next to it.
   const track = await page.locator(".track").boundingBox();
-  const knot = (stage / 7) * ((track?.width ?? 0) - box.width);
-  await expect.poll(async () => Math.abs(((await handle.boundingBox())?.x ?? 0) - box.x - knot)).toBeLessThan(3);
+  if (!track) throw new Error("The rope is not on the page");
+  const knot = track.x + (stage / 7) * (track.width - box.width);
+  await expect.poll(async () => Math.abs(((await handle.boundingBox())?.x ?? 0) - knot)).toBeLessThan(2);
 });
 
 test("shows the column it works on when the screen is narrow", async ({ page }) => {

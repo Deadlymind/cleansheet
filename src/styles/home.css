@@ -38,6 +38,15 @@
   flex: none;
   max-width: 100%;
 }
+.hero-start .hero-buttons p {
+  /* A line of its own that does not make the buttons any wider */
+  width: 0;
+  min-width: 100%;
+  margin-top: -3px;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  text-align: end;
+}
 
 /* Two ropes in a loop over two pulleys. The upper one has the handle, the lower one the washing. */
 .line {
@@ -140,7 +149,7 @@
     translate: 16px 0;
   }
 }
-.line:not([data-playing]) .handle[aria-valuenow="0"] {
+.line[data-untouched] .handle {
   animation: nudge 0.55s ease-in-out 0.9s 2;
 }
 
@@ -538,6 +547,9 @@
   }
   .hero-buttons {
     justify-content: flex-start;
+  }
+  .hero-start .hero-buttons p {
+    display: none;
   }
 }
 @media (max-width: 1120px) {
