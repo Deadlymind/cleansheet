@@ -36,11 +36,36 @@ export function toText(table: Table, separator: string, mark: boolean, lineEnd =
   return parts;
 }
 
-/** Tabs and line ends would break the table when it is pasted into a spreadsheet. */
-export const toClipboard = (table: Table): string => {
-  const plain = (value: string) => value.replace(/[\t\r\n]+/g, " ");
-  return [table.columns.map(({ name }) => plain(name)), ...table.rows.map((_, row) => table.cells.map((column) => plain(column[row])))].map((line) => line.join("\t")).join("\n");
-};
+/** Rows of texts the way spreadsheets copy them. A cell with a tab or a line end gets quotes, so that it stays one cell. */
+export const clip = (rows: readonly (readonly string[])[]): string => rows.map((row) => row.map((value) => (/[\t\r\n]|^"/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)).join("\t")).join("\n");
+export const toClipboard = (table: Table): string => clip([table.columns.map(({ name }) => name), ...table.rows.map((_, row) => table.cells.map((column) => column[row]))]);
+
+/** Reads what a spreadsheet, a web page or this app has put on the clipboard. */
+export function fromClipboard(text: string): string[][] {
+  const rows: string[][] = [[]];
+  // A cell in quotes may hold tabs and line ends. Quotes that never close belong to the text.
+  const cell = /"((?:[^"]|"")*)"(?=\t|\r?\n|$)|[^\t\r\n]*/y;
+  let at = 0;
+  while (at <= text.length) {
+    cell.lastIndex = at;
+    const found = cell.exec(text);
+    if (!found) break;
+    rows[rows.length - 1].push(found[1] === undefined ? found[0] : found[1].replace(/""/g, '"'));
+    at += found[0].length;
+    if (text[at] === "\t") at += 1;
+    else {
+      const end = /\r\n|[\r\n]/y;
+      end.lastIndex = at;
+      const line = end.exec(text);
+      if (!line) break;
+      at += line[0].length;
+      // The line end after the last row starts no new one.
+      if (at === text.length) break;
+      rows.push([]);
+    }
+  }
+  return rows;
+}
 
 const plainNumber = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,10})?$/;
 const isCode = /^(?:0\d+|\+\d+|\d{12,})$/;

@@ -1,0 +1,116 @@
+"use client";
+import type { ReactNode } from "react";
+import { useId } from "react";
+import { KindIcon } from "@/components/profile/kinds";
+import type { ColumnKind } from "@/engine/profile";
+import type { Column, Columns } from "@/engine/table";
+
+type Option<Value extends string> = { value: Value; label: string };
+
+/** A choice from a list. The options are shown as they are, so pass them through `t()`. */
+export function Choice<Value extends string>({ label, value, options, onChange }: { label: string; value: Value; options: readonly Option<Value>[]; onChange: (value: Value) => void }) {
+  return (
+    <label className="form-line">
+      <span className="form-name">{label}</span>
+      <select className="field" value={value} onChange={(event) => onChange(event.target.value as Value)} data-user-content="">
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** One of a few, all of them in sight. */
+export function Radios<Value extends string>({ legend, value, options, onChange }: { legend: string; value: Value; options: readonly (Option<Value> & { note?: string })[]; onChange: (value: Value) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="form-set">
+      <legend className="form-name">{legend}</legend>
+      <div data-user-content="">
+        {options.map((option) => (
+          <label key={option.value} className="check">
+            <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
+            <span>
+              {option.label}
+              {option.note ? <small>{option.note}</small> : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Check({ checked, onChange, children, note }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode; note?: string }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <span>
+        {children}
+        {note ? <small>{note}</small> : null}
+      </span>
+    </label>
+  );
+}
+
+export function TextLine({ label, value, onChange, note, fault, placeholder, inputMode }: { label: string; value: string; onChange: (value: string) => void; note?: string; fault?: string; placeholder?: string; inputMode?: "tel" | "numeric" }) {
+  const id = useId();
+  const more = fault || note;
+  return (
+    <div className="form-line">
+      <label className="form-name" htmlFor={id}>
+        {label}
+      </label>
+      <input id={id} className="field" value={value} placeholder={placeholder} inputMode={inputMode} autoComplete="off" spellCheck={false} dir="auto" aria-invalid={fault ? true : undefined} aria-describedby={more ? `${id}-more` : undefined} onChange={(event) => onChange(event.target.value)} data-user-content="" />
+      {more ? (
+        <small id={`${id}-more`} className={fault ? "form-fault" : undefined}>
+          {more}
+        </small>
+      ) : null}
+    </div>
+  );
+}
+
+/** A name with the sign of what its column holds. */
+export function ColumnName({ name, kind }: { name: string; kind?: ColumnKind }) {
+  return (
+    <span className="column-name" data-user-content="">
+      {kind ? <KindIcon kind={kind} /> : null}
+      <span dir="auto">{name}</span>
+    </span>
+  );
+}
+
+export function ColumnChoice({ label, columns, value, onChange }: { label: string; columns: readonly Column[]; value: string; onChange: (id: string) => void }) {
+  return <Choice label={label} value={value} options={columns.map(({ id, name }) => ({ value: id, label: name }))} onChange={onChange} />;
+}
+
+type PickProps = { legend: string; columns: readonly Column[]; kinds: ReadonlyMap<string, ColumnKind>; value: Columns; onChange: (columns: Columns) => void; /** Offers all of them with one tick, which also covers columns of the next file. */ all?: boolean };
+export function ColumnPicks({ legend, columns, kinds, value, onChange, all = false }: PickProps) {
+  const chosen = new Set(value === "all" ? columns.map(({ id }) => id) : value);
+  return (
+    <fieldset className="form-set">
+      <legend className="form-name">{legend}</legend>
+      {all ? (
+        <Check checked={value === "all"} onChange={(checked) => onChange(checked ? "all" : [])}>
+          All columns
+        </Check>
+      ) : null}
+      {value === "all" && all ? null : (
+        <ul className="pick-list">
+          {columns.map(({ id, name }) => (
+            <li key={id}>
+              <label className="check">
+                <input type="checkbox" checked={chosen.has(id)} onChange={(event) => onChange(columns.filter((column) => (column.id === id ? event.target.checked : chosen.has(column.id))).map((column) => column.id))} />
+                <ColumnName name={name} kind={kinds.get(id)} />
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}

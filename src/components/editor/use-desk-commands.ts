@@ -1,0 +1,42 @@
+"use client";
+import { stepLooks } from "@/components/steps/words";
+import { t } from "@/i18n";
+import { type Command, useCommands } from "@/kit";
+import { toolGroups } from "./desk-bar";
+import type { Desk } from "./use-desk";
+
+/** Nothing else has the focus, so a key is meant for the table. */
+const atTable = () => document.activeElement === document.body || document.activeElement?.closest(".grid") != null;
+
+/** Everything the workspace can do, for the command palette, the list of shortcuts and the keyboard. */
+export function useDeskCommands(desk: Desk, find: () => void): void {
+  const { file, shown, selection } = desk;
+  const open = Boolean(shown);
+  const [fileGroup, editGroup, tableGroup] = [t("File"), t("Edit"), t("Table")];
+  const column = shown?.columns[selection.active.column];
+  const list: Command[] = [
+    { id: "open", title: t("Open another file"), group: fileGroup, keys: "mod+o", run: file.intake.pick },
+    { id: "save", title: t("Download the clean file"), group: fileGroup, keys: "mod+s", run: desk.download, when: open, also: "export save csv xlsx excel" },
+    { id: "export", title: t("Choose a format and download"), group: fileGroup, keys: "mod+shift+s", run: () => desk.show({ kind: "export" }), when: open, also: "export csv tsv xlsx json excel" },
+    { id: "copy-table", title: t("Copy the table"), group: fileGroup, run: desk.copyTable, when: open, also: "clipboard" },
+    { id: "last", title: t("Back to {name}", { name: file.last ?? "" }), group: fileGroup, run: file.goBack, when: file.last !== null },
+    { id: "reading", title: t("How this file is read"), group: fileGroup, run: () => desk.show({ kind: "reading" }), also: "encoding separator delimiter headings" },
+    { id: "restore", title: t("Restore original data"), group: fileGroup, run: desk.restore, when: desk.steps.length > 0 },
+    { id: "undo", title: t("Undo"), group: editGroup, keys: "mod+z", run: desk.undo, when: desk.canUndo, whileWriting: false },
+    { id: "redo", title: t("Redo"), group: editGroup, keys: ["mod+shift+z", "mod+y"], run: desk.redo, when: desk.canRedo, whileWriting: false },
+    { id: "find", title: t("Search rows"), group: editGroup, keys: "mod+f", run: find, when: open },
+    { id: "wash", title: t("Wash this table"), group: t("Wash"), keys: "mod+enter", run: desk.wash, when: open && desk.panel?.kind !== "tool", also: "quick clean" },
+    { id: "programme", title: t("Wash programme"), group: t("Wash"), run: () => desk.show({ kind: "programme" }), also: "history steps findings" },
+    { id: "programmes", title: t("Saved programmes"), group: t("Wash"), run: () => desk.show({ kind: "programmes" }), also: "recipe macro" },
+    ...toolGroups.flatMap(({ tools }) => tools.map((kind): Command => ({ id: `tool-${kind}`, title: t(stepLooks[kind].name), group: t("Tools"), run: () => desk.startTool(kind), when: open }))),
+    // The table itself listens to these. They stand here so that the list of shortcuts shows them.
+    { id: "edit", title: t("Edit the cell"), group: tableGroup, keys: ["enter", "f2"], run: desk.editCell, when: open && selection.active.row >= 0, onlyKeys: true },
+    { id: "clear", title: t("Clear cells, or delete selected rows and columns"), group: tableGroup, keys: "delete", run: () => atTable() && desk.deleteSelected(), when: open, onlyKeys: true },
+    { id: "rename", title: t("Rename the column"), group: tableGroup, run: () => column && desk.renameHere(column.id), when: Boolean(column) },
+    { id: "move-left", title: t("Move the column left"), group: tableGroup, keys: "alt+left", run: () => column && desk.moveColumn(column.id, selection.active.column - 1), when: open, onlyKeys: true },
+    { id: "move-right", title: t("Move the column right"), group: tableGroup, keys: "alt+right", run: () => column && desk.moveColumn(column.id, selection.active.column + 1), when: open, onlyKeys: true },
+    { id: "select-row", title: t("Select the row"), group: tableGroup, keys: "shift+space", run: () => desk.select({ ...selection, kind: "rows" }), when: open, onlyKeys: true },
+    { id: "select-column", title: t("Select the column"), group: tableGroup, keys: "mod+space", run: () => desk.select({ ...selection, kind: "columns" }), when: open, onlyKeys: true },
+  ];
+  useCommands(list);
+}

@@ -1,5 +1,5 @@
 "use client";
-import { FolderOpen, RotateCcw, Square } from "lucide-react";
+import { FolderOpen, Square } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useReducer, useRef } from "react";
@@ -137,11 +137,12 @@ export function Hero() {
               <Link className="btn btn-main" href={`/editor/?sample=socks&wash=${done.join(",")}`}>
                 Open this table in the editor
               </Link>
-            ) : null}
-            <button type="button" className={stage > 0 && !playing ? "btn" : "btn btn-main"} onClick={() => dispatch({ type: playing ? "stop" : "play" })}>
-              {playing ? <Square size={17} fill="currentColor" aria-hidden="true" /> : stage === end ? <RotateCcw size={18} aria-hidden="true" /> : null}
-              {playing ? "Stop the wash" : stage === end ? "Wash it again" : stage ? "Wash the rest" : "Wash this table"}
-            </button>
+            ) : (
+              <button type="button" className="btn btn-main" onClick={() => dispatch({ type: playing ? "stop" : "play" })}>
+                {playing ? <Square size={17} fill="currentColor" aria-hidden="true" /> : null}
+                {playing ? "Stop the wash" : "Wash this table"}
+              </button>
+            )}
             <button type="button" className="btn" onClick={intake.pick}>
               <FolderOpen size={19} aria-hidden="true" />
               Open your own file
@@ -182,7 +183,7 @@ export function Hero() {
           <div className="line-scroll" ref={scroller}>
             <Cloth demo={demo} stage={stage} off={off} fresh={fresh} />
           </div>
-          <CareLabel demo={demo} state={state} onSwitch={(name) => dispatch({ type: "switch", step: name })} />
+          <CareLabel demo={demo} state={state} onSwitch={(name) => dispatch({ type: "switch", step: name })} onPlay={() => dispatch({ type: "play" })} />
         </div>
       </div>
       <p className="hidden-text" role="status" data-user-content="">

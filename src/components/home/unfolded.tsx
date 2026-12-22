@@ -36,12 +36,19 @@ export function Unfolded() {
   const [clean, setClean] = useState(false);
   const [washed, setWashed] = useState<WashedSociety | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The towel lies open until somebody turns to another column. Then it folds open anew. */
+  const [fresh, setFresh] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
   const dirty = useMemo(() => before(name), [name]);
   const shown = (clean && washed && after(name, washed)) || dirty;
   const { profile } = shown;
 
+  const pick = (one: string) => {
+    setName(one);
+    setFresh(true);
+  };
   const wash = async () => {
+    setFresh(true);
     if (washed) {
       setClean(true);
       return;
@@ -58,7 +65,7 @@ export function Unfolded() {
   };
   const step = (by: number) => {
     const next = names[(names.indexOf(name) + by + names.length) % names.length];
-    setName(next);
+    pick(next);
     tabs.current?.querySelector<HTMLElement>(`[data-name="${next}"]`)?.focus();
   };
   return (
@@ -82,7 +89,7 @@ export function Unfolded() {
             }}
           >
             {names.map((one) => (
-              <button key={one} type="button" role="tab" id={`fold-${one.replace(" ", "-")}`} data-name={one} aria-selected={one === name} aria-controls="fold-panel" tabIndex={one === name ? 0 : -1} onClick={() => setName(one)}>
+              <button key={one} type="button" role="tab" id={`fold-${one.replace(" ", "-")}`} data-name={one} aria-selected={one === name} aria-controls="fold-panel" tabIndex={one === name ? 0 : -1} onClick={() => pick(one)}>
                 {one}
               </button>
             ))}
@@ -96,7 +103,7 @@ export function Unfolded() {
             </button>
           </div>
         </div>
-        <div className="towel" role="tabpanel" id="fold-panel" aria-labelledby={`fold-${name.replace(" ", "-")}`} key={`${name} ${shown === dirty}`}>
+        <div className="towel" data-fresh={fresh || undefined} role="tabpanel" id="fold-panel" aria-labelledby={`fold-${name.replace(" ", "-")}`} key={`${name} ${shown === dirty}`}>
           <div className="towel-panel" style={vars({ "--i": 0 })}>
             <h3 className="towel-head" data-user-content="">
               <KindIcon kind={profile.kind} size={19} />

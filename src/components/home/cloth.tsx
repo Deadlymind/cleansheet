@@ -6,7 +6,7 @@ import { type Demo, type DemoCell, type DemoRow, type DemoStep, demoSteps, lastC
 import { looks } from "./step-names";
 
 /** How wide the columns are, compared with each other. */
-const weights = [1.52, 1.1, 1.5, 1.24, 0.86, 0.74];
+const weights = [1.52, 1.1, 1.5, 1.24, 1, 0.76];
 const whole = weights.reduce((sum, weight) => sum + weight, 0);
 /** Where the pegs are, from 0 to 1. */
 const points = weights.reduce<number[]>((list, weight) => [...list, list[list.length - 1] + weight / whole], [0]);
@@ -15,7 +15,7 @@ const sag = 0.012;
 const heightAt = (place: number) => 4 * sag * place * (1 - place) * 100;
 const slopeOf = (at: number) => 4 * sag * (1 - points[at] - points[at + 1]);
 const spans = weights.map((_, at) => vars({ "--y": heightAt(points[at]).toFixed(4), "--slope": slopeOf(at).toFixed(5) }));
-const columns = weights.map((weight) => `${weight}fr`).join(" ");
+const columns = weights.map((weight) => `minmax(0, ${weight}fr)`).join(" ");
 const numeric = new Set([4, 5]);
 
 const howOf = (step: number) => looks[demoSteps[step - 1]].how;

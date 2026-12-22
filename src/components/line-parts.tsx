@@ -14,11 +14,11 @@ export function Peg(props: ComponentProps<"svg">) {
 export function Pulley(props: ComponentProps<"svg">) {
   return (
     <svg className="pulley" viewBox="-27 -27 54 54" aria-hidden="true" focusable="false" {...props}>
-      <circle r="25" fill="var(--linen)" stroke="var(--rope-ink)" strokeWidth="3" />
+      <circle r="25" fill="var(--linen)" stroke="var(--pulley-ink)" strokeWidth="3" />
       {["13.5 0", "4.2 12.8", "-10.9 7.9", "-10.9 -7.9", "4.2 -12.8"].map((place) => (
-        <circle key={place} transform={`translate(${place})`} r="4.7" fill="var(--sky-2)" stroke="var(--rope-ink)" strokeWidth="2" />
+        <circle key={place} transform={`translate(${place})`} r="4.7" fill="var(--sky-2)" stroke="var(--pulley-ink)" strokeWidth="2" />
       ))}
-      <circle r="4" fill="var(--rope-ink)" />
+      <circle r="4" fill="var(--pulley-ink)" />
     </svg>
   );
 }

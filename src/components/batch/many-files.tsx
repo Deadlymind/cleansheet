@@ -30,6 +30,9 @@ type Kept = { files: readonly File[]; choice: string; options: ExportOptions; to
 /** Larger loads are not written to the device's storage. */
 const keptMost = 60 * 1024 * 1024;
 
+/** The programme that the address asks for. The editor links to this page with one. */
+const asked = () => new URLSearchParams(window.location.search).get("programme");
+
 function make() {
   const machine = new MachineClient();
   const samples = branchFiles().map(({ name, table, text }) => ({ file: new File([text], name, { type: "text/csv" }), corner: cornerOf(table) }));
@@ -82,7 +85,7 @@ export function ManyFiles() {
     setOptions({ ...exportDefaults, ...kept.options });
     setTogether(Boolean(kept.together));
     setSource(Boolean(kept.source));
-    setChoice(kept.choice === sampleId ? basic : kept.choice);
+    setChoice(asked() ?? (kept.choice === sampleId ? basic : kept.choice));
     queue.add(kept.files.filter((file) => file instanceof File));
   });
   const clear = () => {
@@ -96,7 +99,18 @@ export function ManyFiles() {
 
   useEffect(() => {
     let current = true;
-    const look = () => void savedProgrammes().then((list) => current && setSaved(list));
+    let wanted = asked();
+    const look = () =>
+      void savedProgrammes().then((list) => {
+        if (!current) return;
+        setSaved(list);
+        if (wanted && list.some(({ id }) => id === wanted)) {
+          setChoice(wanted);
+          // The samples have nothing to do with a programme that somebody made.
+          if (!queue.files().length) queue.clear();
+        }
+        wanted = null;
+      });
     look();
     const stop = onProgrammes(look);
     return () => {
@@ -231,9 +245,6 @@ export function ManyFiles() {
       </div>
 
       <div className="batch-out">
-        <p role="status" data-user-content="" className="batch-sum">
-          {busy ? t("{done} of {all} files washed", { done: sums.done + sums.failed, all: sums.all }) : sums.all ? `${t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) })}, ${counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")}` : ""}
-        </p>
         <fieldset className="batch-options">
           <legend className="hidden-text">Files to download</legend>
           <label>
@@ -261,11 +272,16 @@ export function ManyFiles() {
             </label>
           ) : null}
         </fieldset>
-        <button type="button" className={samples ? "btn" : "btn btn-main"} disabled={!ready} onClick={() => void downloadAll()}>
-          <Download size={19} aria-hidden="true" />
-          {making ? "Making the file…" : together ? "Download one table" : clean.length === 1 ? "Download" : "Download all as ZIP"}
-        </button>
-        {tooLong ? <p className="batch-long">That is more than the 1,048,575 rows an Excel sheet can hold. Choose CSV.</p> : null}
+        <div className="batch-go">
+          {tooLong ? <p className="batch-long">That is more than the 1,048,575 rows an Excel sheet can hold. Choose CSV.</p> : null}
+          <p role="status" data-user-content="" className="batch-sum">
+            {busy ? t("{done} of {all} files washed", { done: sums.done + sums.failed, all: sums.all }) : sums.all ? `${t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) })}, ${counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")}` : ""}
+          </p>
+          <button type="button" className={samples ? "btn" : "btn btn-main"} disabled={!ready} onClick={() => void downloadAll()}>
+            <Download size={19} aria-hidden="true" />
+            {making ? "Making the file…" : together ? "Download one table" : clean.length === 1 ? "Download" : "Download all as ZIP"}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -421,10 +421,10 @@ function lookup(table: Table, job: Step & JobOf<"lookup">): Outcome {
   const rows = table.cells[place].map((value) => at.get(even(value)));
   let unread = 0;
   let doubtful = 0;
-  rows.forEach((row, index) => {
-    if (row === undefined) unread += isBlank(table.cells[place][index]) ? 0 : 1;
+  for (const row of rows) {
+    if (row === undefined) unread += 1;
     else if (repeated.has(row)) doubtful += 1;
-  });
+  }
   const fresh = job.table.columns.map(({ name, values }, index) => ({ id: `${job.id}.${index}`, name, cells: rows.map((row) => (row === undefined ? job.otherwise : (values[row] ?? ""))) }));
   return { ...insert(table, [], place + 1, fresh), unread, doubtful };
 }

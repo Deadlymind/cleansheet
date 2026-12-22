@@ -1,6 +1,6 @@
 /** What the page and the washing machine (the worker) say to each other. */
 import type { ExportOptions } from "@/engine/export";
-import type { Finding } from "@/engine/findings";
+import type { Finding, FindingKind } from "@/engine/findings";
 import type { ColumnKind, Profile } from "@/engine/profile";
 import type { Programme } from "@/engine/programme";
 import type { Found, Reading, ReadProblem } from "@/engine/read";
@@ -13,8 +13,8 @@ export type Ask = {
   sheet: string;
   reading: Reading;
   steps: readonly Step[];
-  /** A step that is only tried out. It runs after the first `at` steps, and the rest have to wait. */
-  trial: { step: Step; at: number } | null;
+  /** A step that is only tried out. It runs after the first `at` steps, and the rest have to wait. Without a step it shows the table at that place. */
+  trial: { step: Step | null; at: number } | null;
   search: string;
   /** Only rows that the trial changes. */
   touched: boolean;
@@ -40,13 +40,16 @@ export type Shown = {
   columns: readonly ShownColumn[];
   /** Rows to scroll through, after searching. */
   rows: number;
+  /** The columns that a trial starts with. Without one, the same as `columns`. */
+  before: readonly Column[];
   /** The table after all its steps. */
   size: { rows: number; columns: number };
   /** The table as it was opened. */
-  opened: { rows: number; columns: number };
+  opened: { rows: number; columns: readonly Column[] };
   /** What each step did. Null for a step that is switched off. */
   outcomes: readonly (Summary | null)[];
-  trial: (Summary & { doubts: readonly Doubt[]; unreadable: readonly Doubt[] }) | null;
+  /** `size` counts the rows before and after it. */
+  trial: (Summary & { size: { before: number; after: number }; doubts: readonly Doubt[]; unreadable: readonly Doubt[] }) | null;
   found: Found;
   lines: Lines;
 };
@@ -64,7 +67,8 @@ export type ShownRow = {
   state?: "gone" | "double";
 };
 
-export type Report = { version: number; profiles: readonly Profile[]; findings: readonly Finding[] };
+/** What was found out about the table after all its steps. A trial does not count. */
+export type Report = { version: number; columns: readonly Column[]; profiles: readonly Profile[]; findings: readonly Finding[] };
 
 /** What came out of one file of many. */
 export type Washed = {
@@ -80,18 +84,22 @@ export type Fault = { problem: ReadProblem | "unexpected"; detail: string };
 
 /** Everything the page can ask for, with the answer it gets. */
 export type Calls = {
-  open: { in: { slot: Slot; name: string; file: Blob; language: string; columnName: string }; out: { sheets: readonly string[] } };
+  open: { in: { slot: Slot; name: string; file: Blob; language: string; columnName: string }; out: { sheets: readonly string[]; /** The first one that could be read. */ sheet: string } };
   /** Null when a newer question came in while the file was still being read. */
   show: { in: Ask; out: Shown | null };
   rows: { in: { version: number; from: number; to: number }; out: readonly ShownRow[] | null };
   ids: { in: { from: number; to: number }; out: readonly number[] };
-  values: { in: { column: string; search: string }; out: { values: readonly (readonly [value: string, count: number])[]; all: number } };
-  similar: { in: { column: string }; out: readonly Group[] };
-  wash: { in: { chosen: readonly string[]; refused: readonly string[]; id: string }; out: readonly Step[] };
+  /** `at` asks for the table before the step with this place in the list. Null is the table after all of them. */
+  values: { in: { column: string; search: string; at: number | null }; out: { values: readonly (readonly [value: string, count: number])[]; all: number } };
+  similar: { in: { column: string; at: number | null }; out: readonly Group[] };
+  /** The next cell below `after` with this stain, from the top again when there is none left. */
+  seek: { in: { stain: Stain; column: string | null; after: number }; out: { row: number; column: number } | null };
+  /** With `kinds`, only findings of these kinds are washed. */
+  wash: { in: { chosen: readonly string[]; refused: readonly string[]; kinds: readonly FindingKind[] | null; id: string }; out: readonly Step[] };
   fit: { in: { programme: Programme; id: string }; out: { steps: readonly Step[]; missing: readonly string[] } };
   copy: { in: { from: number; to: number; columns: readonly string[]; headings: boolean }; out: string };
   export: { in: { sheets: readonly { sheet: string; reading: Reading; steps: readonly Step[] }[]; options: ExportOptions; name: string }; out: Blob };
-  peek: { in: { sheet: string; reading: Reading; column: string }; out: { columns: readonly (Column & { kind: ColumnKind; samples: readonly string[]; share: number })[]; rows: number } };
+  peek: { in: { sheet: string; reading: Reading; column: string; at: number | null }; out: { columns: readonly (Column & { kind: ColumnKind; samples: readonly string[]; share: number })[]; rows: number } };
   lookup: { in: { sheet: string; reading: Reading; key: string; columns: readonly string[]; id: string; name: string }; out: Lookup };
   /** Washes one file of many. The clean table stays in the machine under `id` until it is forgotten. */
   batch: { in: { id: string; name: string; file: Blob; language: string; columnName: string; programme: Programme | null }; out: Washed };

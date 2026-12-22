@@ -1,0 +1,483 @@
+/* The table on the line. Rows and columns that are not on screen are not drawn. */
+.grid {
+  --top: 122px;
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  scrollbar-color: var(--line-strong) transparent;
+  outline: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.grid-sheet {
+  position: relative;
+  min-width: 100%;
+  padding-bottom: 34px;
+}
+.grid-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: var(--top);
+  background: var(--sky);
+}
+.grid-top > .rope {
+  z-index: 1;
+  top: 13px;
+  inset-inline: 0;
+}
+.grid .pulley {
+  position: absolute;
+  top: -1px;
+  left: 10px;
+  width: 36px;
+  height: 36px;
+  rotate: var(--turn, 0deg);
+  transition: none;
+}
+.grid-far {
+  position: sticky;
+  z-index: 4;
+  left: calc(100cqw - 44px);
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+.grid-far .pulley {
+  left: 0;
+}
+/* The line runs while the machine is at work. */
+.grid[data-busy] .pulley {
+  animation: spin 1.1s linear 0.25s infinite;
+}
+.grid-heads {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.grid-corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: none;
+  width: var(--margin);
+  background: var(--sky);
+}
+.grid-corner .rope {
+  top: 13px;
+  inset-inline: 28px 0;
+}
+
+/* A heading on its peg. Between two pegs the cloth hangs through. */
+.grid-head {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-rows: 26px 24px 20px 18px;
+  align-content: start;
+  height: calc(100% - 20px);
+  margin-top: 20px;
+  padding: 7px 6px 0 14px;
+  cursor: default;
+}
+.grid-cloth {
+  position: absolute;
+  inset: 0;
+  background: var(--linen);
+  border-bottom: 5px double var(--blue);
+  border-radius: 50% 50% 0 0 / 9px 9px 0 0;
+}
+.grid-cloth::after {
+  content: "";
+  position: absolute;
+  inset-block: 9px 0;
+  inset-inline-end: 0;
+  border-inline-end: 1px solid var(--weave);
+}
+.grid-head > :not(.grid-cloth, .grid-peg, .grid-grip) {
+  position: relative;
+}
+.grid-head:hover .grid-cloth {
+  background: var(--linen-2);
+}
+.grid-head[aria-selected="true"] .grid-cloth {
+  background: var(--blue-wash);
+}
+.grid-peg {
+  position: absolute;
+  z-index: 2;
+  top: -16px;
+  left: 50%;
+  display: grid;
+  place-items: start center;
+  width: 32px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  translate: -50% 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+.grid-peg .peg {
+  width: 17px;
+  height: 42px;
+  transition: translate 0.12s ease;
+}
+.grid-peg:hover .peg {
+  translate: 0 -3px;
+}
+.grid-signs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-2);
+}
+.grid-more {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink);
+}
+.grid-more:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.grid-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline-end: 8px;
+  font: 700 17px/24px var(--font-head);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.grid-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid-name > svg {
+  flex: none;
+  color: var(--blue-ink);
+}
+.grid-name del {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.grid-rename {
+  width: 100%;
+  height: 26px;
+  padding: 0 5px;
+  margin-inline-start: -5px;
+  border: 0;
+  border-bottom: 2.5px solid var(--blue);
+  background: var(--blue-wash);
+  font: 700 17px/24px var(--font-head);
+  letter-spacing: -0.01em;
+  outline: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.grid-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  padding: 4px 8px 0 0;
+}
+.grid-bars span {
+  flex: 1;
+  max-width: 13px;
+  height: calc(var(--share) * 100%);
+  min-height: calc(min(1, var(--share) * 1000) * 1.5px);
+  background: color-mix(in srgb, var(--blue) 58%, var(--linen));
+}
+.grid-facts {
+  container-type: inline-size;
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 18px;
+  white-space: nowrap;
+}
+@container (max-width: 172px) {
+  .grid-facts [data-less] {
+    display: none;
+  }
+}
+.grid-grip {
+  position: absolute;
+  z-index: 2;
+  inset-block: 10px 0;
+  right: -6px;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.grid-grip:hover {
+  background: linear-gradient(90deg, transparent 4px, var(--blue) 4px 7px, transparent 7px);
+}
+
+/* The cloth */
+.grid-room {
+  position: relative;
+}
+.grid-room::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: var(--margin);
+  width: var(--whole);
+  background: var(--linen);
+  box-shadow: 12px 0 0 var(--sky-2);
+}
+.grid-rows {
+  position: absolute;
+  inset-inline: 0;
+  cursor: cell;
+}
+.grid-row {
+  position: relative;
+  display: flex;
+  height: var(--row);
+}
+.grid-number {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: none;
+  width: var(--margin);
+  padding-inline: 4px 11px;
+  background: var(--sky);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: var(--row);
+  text-align: end;
+  cursor: default;
+}
+.grid-row[data-chosen] .grid-number {
+  color: var(--ink);
+  font-weight: 750;
+}
+.grid-cell {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  padding: 0 13px 0 14px;
+  box-shadow: inset -1px -1px 0 var(--weave);
+  font-size: 15.5px;
+  font-weight: 550;
+  line-height: calc(var(--row) - 1px);
+  white-space: pre;
+}
+.grid-cell[data-number] {
+  justify-content: flex-end;
+}
+.grid-text {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid-was {
+  position: relative;
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-weight: 450;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.grid-ring {
+  position: absolute;
+  top: 50%;
+  height: 52px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.grid-ring .ring {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.grid mark {
+  background: var(--peg);
+  color: #0c2a47;
+}
+.grid-row[data-state="double"] .grid-cell {
+  background: var(--red-wash);
+}
+.grid-row[data-blank]::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  left: var(--margin);
+  width: var(--whole);
+  border-top: 2px dashed var(--ochre);
+  pointer-events: none;
+}
+
+/* What a tool would do */
+.grid-cell[data-changed],
+.grid-cell[data-state="fresh"] {
+  background: var(--mint-wash);
+}
+.grid-head[data-state="fresh"] .grid-cloth {
+  background: var(--mint-wash);
+}
+.grid-row[data-state="gone"] .grid-cell,
+.grid-cell[data-state="gone"] {
+  background: var(--red-wash);
+}
+.grid-row[data-state="gone"] .grid-text,
+.grid-cell[data-state="gone"] .grid-was,
+.grid-head[data-state="gone"] .grid-name > span {
+  color: var(--red-ink);
+  text-decoration: line-through;
+}
+.grid-head[data-state="gone"] .grid-cloth {
+  background: var(--red-wash);
+}
+
+/* Cells that have just been washed */
+.grid-cell[data-lit] {
+  animation: var(--lit) 1.25s ease-out var(--delay) both;
+}
+@keyframes lit-0 {
+  14% {
+    background-color: var(--mint-wash);
+  }
+}
+@keyframes lit-1 {
+  14% {
+    background-color: var(--mint-wash);
+  }
+}
+
+/* Selected */
+.grid-box,
+.grid-active {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.grid-box {
+  background: color-mix(in srgb, var(--blue) 13%, transparent);
+  border: 1.5px solid var(--blue);
+}
+.grid-active {
+  border: 2px solid var(--line-strong);
+}
+.grid:focus .grid-active {
+  border: 2.5px solid var(--focus);
+}
+.grid-editing {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  max-width: min(560px, 90cqw);
+}
+.grid-field {
+  display: block;
+  width: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  max-height: 260px;
+  padding: 5px 11px 5px 12px;
+  border: 2.5px solid var(--focus);
+  border-radius: 0;
+  background: var(--linen);
+  color: var(--ink);
+  box-shadow: 5px 6px 0 color-mix(in srgb, var(--ink) 18%, transparent);
+  font-size: 15.5px;
+  font-weight: 550;
+  line-height: 1.4;
+  field-sizing: content;
+  resize: none;
+  outline: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* The hem of a kitchen towel */
+.grid-hem {
+  position: relative;
+  height: 38px;
+  margin-left: var(--margin);
+  background: linear-gradient(var(--blue) 7px, transparent 7px 11px, var(--blue) 11px 13px, transparent 13px) var(--linen);
+  box-shadow: 12px 12px 0 var(--sky-2);
+}
+.grid-hem::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 10px;
+  border-top: 2px dashed var(--line);
+}
+
+/*
+  A column on its way along the line. All of it is counted out here: `--c` is the place of a column,
+  `--from` and `--to` are where the dragged one was and would land, `--room` is how wide it is.
+*/
+.grid[data-dragging] :is(.grid-cell, .grid-head) {
+  --own: max(0, 1 - max(var(--c) - var(--from), var(--from) - var(--c)));
+  --after: min(clamp(0, var(--c) - var(--from), 1), clamp(0, var(--to) - var(--c) + 1, 1));
+  --before: min(clamp(0, var(--from) - var(--c), 1), clamp(0, var(--c) - var(--to) + 1, 1));
+  transform: translateX(calc(var(--own) * var(--drag) + (var(--before) - var(--after)) * var(--room)));
+  z-index: calc(var(--own) * 2);
+}
+.grid[data-dragging] .grid-cell {
+  background-color: var(--linen);
+}
+.grid[data-dragging] .grid-head {
+  z-index: calc(var(--own) * 2 + 1);
+}
+.grid[data-dragging] .grid-peg {
+  cursor: grabbing;
+}
+.grid[data-dragging] :is(.grid-box, .grid-active) {
+  visibility: hidden;
+}
+
+@media (max-width: 919px) {
+  .grid {
+    --top: 104px;
+  }
+  .grid-head {
+    grid-template-rows: 26px 24px 20px;
+  }
+  .grid-facts {
+    display: none;
+  }
+  .desk[data-panel] .grid {
+    --top: 84px;
+  }
+  .desk[data-panel] .grid-bars {
+    display: none;
+  }
+  .grid-corner .pulley {
+    left: calc(var(--margin) / 2 - 18px);
+  }
+}
+@media (pointer: coarse) {
+  .grid-cell,
+  .grid-field {
+    font-size: 16px;
+  }
+  .grid-more {
+    width: 40px;
+    height: 34px;
+    margin-inline-end: -4px;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endingFor, exportDefaults, sheetName, toClipboard, toFile, toJson, toText } from "./export";
+import { endingFor, exportDefaults, fromClipboard, sheetName, toClipboard, toFile, toJson, toText } from "./export";
 import { tableOf } from "./table";
 
 const table = tableOf(["Name", "Note, long"], [["Ada", 'said "hi"'], ["Bob;", " two\nlines"], ["", "x"]]);
@@ -27,7 +27,19 @@ describe("writing files", () => {
     expect(JSON.parse(toJson(tableOf(["A"], []), true).join(""))).toEqual([]);
   });
   it("keeps a pasted table in its cells", () => {
-    expect(toClipboard(table)).toBe('Name\tNote, long\nAda\tsaid "hi"\nBob;\t two lines\n\tx');
+    expect(toClipboard(table)).toBe('Name\tNote, long\nAda\tsaid "hi"\nBob;\t" two\nlines"\n\tx');
+    expect(fromClipboard(toClipboard(table))).toEqual([["Name", "Note, long"], ["Ada", 'said "hi"'], ["Bob;", " two\nlines"], ["", "x"]]);
+  });
+  it.each<[string, string[][]]>([
+    ["", [[""]]],
+    ["a", [["a"]]],
+    ["a\tb\r\nc\t\r\n", [["a", "b"], ["c", ""]]],
+    ["a\n\nb", [["a"], [""], ["b"]]],
+    ['"x\ty"\t"he said ""no"""', [["x\ty", 'he said "no"']]],
+    ['5" pipe\t"open', [['5" pipe', '"open']]],
+    ['"a" b\tc', [['"a" b', "c"]]],
+  ])("reads what other programs have copied: %j", (text, rows) => {
+    expect(fromClipboard(text)).toEqual(rows);
   });
   it("finds good names", () => {
     expect(endingFor({ kind: "csv", separator: "\t" })).toBe("tsv");

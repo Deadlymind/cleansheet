@@ -31,7 +31,8 @@ type View = {
   order: readonly number[] | null;
   gone: Uint8Array | null;
   doubles: Uint8Array | null;
-  trial: boolean;
+  /** The table as it is. Null during a trial, when the view is made of two. */
+  table: Table | null;
 };
 
 export const faultOf = (error: unknown): Fault => (error instanceof ReadError ? { problem: error.problem, detail: error.detail } : { problem: "unexpected", detail: error instanceof Error ? error.message : String(error) });
@@ -49,6 +50,8 @@ export class Machine {
   private view: View | null = null;
   /** The table after all steps, without a trial. */
   private table: Table | null = null;
+  /** Where the steps on screen begin, to find the table before any one of them again. */
+  private line: { first: Stage; steps: readonly Step[] } | null = null;
   private version = 0;
   private spelled = new Map<string, ReadonlySet<string>>();
   /** Clean tables of a batch, by the id the page gave them. */
@@ -68,12 +71,24 @@ export class Machine {
 
   async open({ slot, name, file, language, columnName }: Calls["open"]["in"]): Promise<Calls["open"]["out"]> {
     const source = await openSource(name, new Uint8Array(await file.arrayBuffer()));
-    this.files.set(slot, { source, language, columnName, tables: new Map() });
-    return { sheets: source.kind === "book" ? source.sheets : [""] };
+    const opened: OpenFile = { source, language, columnName, tables: new Map() };
+    const sheets = source.kind === "book" ? source.sheets : [""];
+    // The file that was open before stays until a table of the new one has been read.
+    let fault: unknown;
+    for (const sheet of sheets) {
+      try {
+        await this.read(opened, sheet, {});
+        this.files.set(slot, opened);
+        return { sheets, sheet };
+      } catch (error) {
+        fault ??= error;
+      }
+    }
+    throw fault;
   }
 
-  private read(slot: Slot, sheet: string, reading: Reading): Promise<Ready> {
-    const file = this.files.get(slot);
+  private read(from: Slot | OpenFile, sheet: string, reading: Reading): Promise<Ready> {
+    const file = typeof from === "string" ? this.files.get(from) : from;
     if (!file) throw new Error("No file is open");
     const key = JSON.stringify([sheet, reading]);
     let opened = file.tables.get(key);
@@ -86,6 +101,8 @@ export class Machine {
       const readings = [...file.tables.keys()].filter((other) => JSON.parse(other)[0] === sheet);
       if (readings.length > 1) file.tables.delete(readings[0]);
       file.tables.set(key, opened);
+      // A sheet that could not be read is tried again when somebody asks again.
+      opened.catch(() => file.tables.delete(key));
     }
     return opened;
   }
@@ -137,20 +154,23 @@ export class Machine {
       }
     });
     if (ask.trial && ask.trial.at >= ask.steps.length) before = stage;
-    const after = ask.trial ? this.advance(before, ask.trial.step) : null;
+    else if (!ask.trial) before = stage;
+    const after = ask.trial?.step ? this.advance(before, ask.trial.step) : null;
     this.tidy(first);
     this.table = stage.table;
-    this.view = after?.outcome ? this.compare(version, before.table, after.outcome, ask) : this.plain(version, stage.table, ask.search);
+    this.line = { first, steps: ask.steps };
+    this.view = after?.outcome ? this.compare(version, before.table, after.outcome, ask) : this.plain(version, before.table, ask.search);
     const doubts = (kind: "doubtful" | "unread"): Doubt[] =>
       [...(after?.outcome?.left ?? [])].flatMap(([column, left]) => [...left[kind]].slice(0, 60).map(([value, count]) => ({ column, value, count }))).sort((a, b) => b.count - a.count);
     return {
       version,
       columns: this.view.columns,
       rows: (this.view.order ?? this.view.ids).length,
+      before: before.table.columns,
       size: { rows: stage.table.rows.length, columns: stage.table.columns.length },
-      opened: { rows: opened.rows.length, columns: opened.columns.length },
+      opened: { rows: opened.rows.length, columns: opened.columns },
       outcomes,
-      trial: after?.outcome ? { ...summary(after.outcome), doubts: doubts("doubtful"), unreadable: doubts("unread") } : null,
+      trial: after?.outcome ? { ...summary(after.outcome), size: { before: before.table.rows.length, after: after.table.rows.length }, doubts: doubts("doubtful"), unreadable: doubts("unread") } : null,
       found,
       lines,
     };
@@ -166,7 +186,7 @@ export class Machine {
       order: search ? this.matching(table.cells, search) : null,
       gone: null,
       doubles: null,
-      trial: false,
+      table,
     };
   }
 
@@ -223,7 +243,7 @@ export class Machine {
       const wanted = order && new Set(order);
       order = wanted ? matches.filter((row) => wanted.has(row)) : matches;
     }
-    return { version, columns, sources, ids: base.rows, order, gone: gone ?? null, doubles: null, trial: true };
+    return { version, columns, sources, ids: base.rows, order, gone: gone ?? null, doubles: null, table: null };
   }
 
   private matching(cells: readonly Cells[], search: string): number[] {
@@ -276,6 +296,13 @@ export class Machine {
     return this.table;
   }
 
+  private tableAt(at: number | null): Table {
+    if (at === null || !this.line) return this.current();
+    let stage = this.line.first;
+    for (const step of this.line.steps.slice(0, at)) if (!step.off) stage = this.advance(stage, step);
+    return stage.table;
+  }
+
   /** Looks at every column that has not been looked at before. Stops when `stale` says so. */
   private async look(table: Table, stale: () => boolean, done?: (share: number) => void): Promise<Looked[] | null> {
     const all: Looked[] = [];
@@ -322,7 +349,7 @@ export class Machine {
     const findings = gather(table, looked.map(({ report }) => report), profiles);
     if (stale()) return;
     this.spelled = new Map(findings.flatMap(({ kind, column, job }) => (kind === "similar" && column && job?.kind === "merge" ? [[column, new Set(job.groups.flatMap(({ from }) => from))]] : [])));
-    if (this.view && !this.view.trial) {
+    if (this.view?.table === table) {
       const doubles = findings.find(({ kind }) => kind === "doubles");
       this.view = {
         ...this.view,
@@ -330,12 +357,25 @@ export class Machine {
         doubles: doubles?.job?.kind === "doubles" ? findDoubles(table, doubles.job).gone : null,
       };
     }
-    this.tell({ version, profiles, findings });
+    this.tell({ version, columns: table.columns, profiles, findings });
   }
 
   /** The steps for everything that was ticked, in an order that makes sense. */
-  async wash({ chosen, refused, id }: Calls["wash"]["in"]): Promise<Step[]> {
-    return (await this.washed(this.current(), id, ({ id: name, ticked }: Finding) => chosen.includes(name) || (ticked && !refused.includes(name)))).steps;
+  async wash({ chosen, refused, kinds, id }: Calls["wash"]["in"]): Promise<Step[]> {
+    return (await this.washed(this.current(), id, ({ id: name, kind, ticked }: Finding) => (kinds?.includes(kind) ?? true) && (chosen.includes(name) || (ticked && !refused.includes(name))))).steps;
+  }
+
+  seek({ stain, column, after }: Calls["seek"]["in"]): Calls["seek"]["out"] {
+    const { order, ids, columns, sources } = this.shown();
+    const places = sources.flatMap((source, place) => (source.now && (column === null || columns[place].id === column) ? [{ place, now: source.now, stains: source.stains }] : []));
+    const size = (order ?? ids).length;
+    for (let step = 1; step <= size; step += 1) {
+      const row = (after + step) % size;
+      const at = order ? order[row] : row;
+      const hit = places.find(({ now, stains }) => stains(now[at]) === stain);
+      if (hit) return { row, column: hit.place };
+    }
+    return null;
   }
 
   private async washed(from: Table, id: string, wanted: (finding: Finding) => boolean): Promise<{ steps: Step[]; table: Table; outcomes: Outcome[] }> {
@@ -365,8 +405,8 @@ export class Machine {
     return fitProgramme(programme, this.current(), () => `${id}${count++}`);
   }
 
-  values({ column, search }: Calls["values"]["in"]): Calls["values"]["out"] {
-    const table = this.current();
+  values({ column, search, at }: Calls["values"]["in"]): Calls["values"]["out"] {
+    const table = this.tableAt(at);
     const cells = table.cells[placeOf(table, column)] ?? [];
     const wanted = search.trim().toLowerCase();
     const values = [...countValues(cells)].filter(([value]) => !wanted || value.toLowerCase().includes(wanted));
@@ -374,8 +414,8 @@ export class Machine {
     return { values: values.slice(0, 500), all: values.length };
   }
 
-  similar({ column }: Calls["similar"]["in"]): Calls["similar"]["out"] {
-    const table = this.current();
+  similar({ column, at }: Calls["similar"]["in"]): Calls["similar"]["out"] {
+    const table = this.tableAt(at);
     const counts = countValues(table.cells[placeOf(table, column)] ?? []);
     counts.delete("");
     return similarGroups(counts).filter(({ spellings }) => new Set(spellings.map(({ value }) => trimSpaces(value, spaceOptions))).size > 1);
@@ -401,10 +441,10 @@ export class Machine {
   }
 
   /** The second table for a look-up, and how well each of its columns matches a column of the first. */
-  async peek({ sheet, reading, column }: Calls["peek"]["in"]): Promise<Calls["peek"]["out"]> {
+  async peek({ sheet, reading, column, at }: Calls["peek"]["in"]): Promise<Calls["peek"]["out"]> {
     const { table } = await this.read("second", sheet, reading);
-    const first = this.table;
-    const own = new Set((first?.cells[placeOf(first, column)] ?? []).filter((value) => !isBlank(value)).map(keyOf));
+    const first = this.tableAt(at);
+    const own = new Set((first.cells[placeOf(first, column)] ?? []).filter((value) => !isBlank(value)).map(keyOf));
     return {
       rows: table.rows.length,
       columns: table.columns.map(({ id, name }, place) => {

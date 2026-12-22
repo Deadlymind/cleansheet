@@ -12,7 +12,7 @@ export type Suggested = { columns: readonly Column[]; steps: readonly Step[] };
 export async function suggestForSociety(machine: MachineClient): Promise<Suggested> {
   await machine.call("open", { slot: "main", name: societyFile, file: new Blob([societyCsv()]), language: "en", columnName: "Column {index}" });
   const shown = await machine.call("show", plainAsk);
-  const steps = await machine.call("wash", { chosen: [], refused: [], id: "w" });
+  const steps = await machine.call("wash", { chosen: [], refused: [], kinds: null, id: "w" });
   return { columns: shown?.columns ?? [], steps };
 }
 

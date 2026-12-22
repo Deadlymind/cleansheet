@@ -10,7 +10,7 @@ import { looks } from "./step-names";
 export const countOf = ({ count, unit }: Demo["counts"][number]): string => (unit === "rows" ? plural(count, "{count} row", "{count} rows") : plural(count, "{count} cell", "{count} cells"));
 
 /** The label in the seam: what the wash does, how much it takes out, and a switch for each step. */
-export function CareLabel({ demo, state, onSwitch }: { demo: Demo; state: LineState; onSwitch: (step: DemoStep) => void }) {
+export function CareLabel({ demo, state, onSwitch, onPlay }: { demo: Demo; state: LineState; onSwitch: (step: DemoStep) => void; onPlay: () => void }) {
   useLocale();
   const isOff = (index: number) => state.off.includes(demoSteps[index]);
   const total = (wanted: (index: number) => boolean) => demo.counts.reduce((sum, { count }, index) => sum + (wanted(index) ? count : 0), 0);
@@ -37,9 +37,16 @@ export function CareLabel({ demo, state, onSwitch }: { demo: Demo; state: LineSt
           );
         })}
       </ul>
-      <p className="care-left" data-clean={!left || undefined} data-user-content="">
-        {left ? plural(left, "{count} stain left", "{count} stains left") : stay ? plural(stay, "{count} stain stays in", "{count} stains stay in") : t("All clean")}
-      </p>
+      <div className="care-foot">
+        <p className="care-left" data-clean={!left || undefined} data-user-content="">
+          {left ? plural(left, "{count} stain left", "{count} stains left") : stay ? plural(stay, "{count} stain stays in", "{count} stains stay in") : t("All clean")}
+        </p>
+        {state.stage > 0 && !state.playing ? (
+          <button type="button" className="text-button" onClick={onPlay}>
+            {state.stage === demoSteps.length ? "Wash it again" : "Wash the rest"}
+          </button>
+        ) : null}
+      </div>
     </section>
   );
 }

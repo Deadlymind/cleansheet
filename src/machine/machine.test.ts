@@ -29,7 +29,7 @@ describe("the machine", () => {
     expect(shown.outcomes).toMatchObject([{ changed: 1, unit: "cells" }, null, { changed: 1, unit: "columns" }]);
     expect(shown.columns.map(({ name }) => name)).toEqual(["Name"]);
     expect(shown.list.map(({ cells }) => cells)).toEqual([["ada"], ["bob"]]);
-    expect(shown).toMatchObject({ size: { rows: 2, columns: 1 }, opened: { rows: 2, columns: 2 }, trial: null });
+    expect(shown).toMatchObject({ size: { rows: 2, columns: 1 }, opened: { rows: 2, columns: [{ id: "c0", name: "Name" }, { id: "c1", name: "Town" }] }, trial: null });
   });
   it("shows a trial next to what was there before", async () => {
     const { show } = await start("Name,Town\nada,Leeds\nBOB,York\nada,Leeds\n");
@@ -39,6 +39,7 @@ describe("the machine", () => {
     const rows = await show({ trial: { step: step("x", { kind: "doubles", columns: "all", ignoreCase: false, ignoreSpaces: false, keep: "first" }), at: 0 } });
     expect(rows.list.map(({ state }) => state)).toEqual([undefined, undefined, "gone"]);
     expect(rows.size.rows).toBe(3);
+    expect(rows.trial).toMatchObject({ changed: 1, size: { before: 3, after: 2 } });
     const columns = await show({ trial: { step: step("y", { kind: "split", column: "c1", by: "e", at: "first", names: ["A", "B"], keep: false }), at: 0 } });
     expect(columns.columns.map(({ name, state }) => [name, state])).toEqual([["Name", undefined], ["Town", "gone"], ["A", "fresh"], ["B", "fresh"]]);
     expect(columns.list[0]).toMatchObject({ cells: ["ada", "", "L", "eds"], was: { 1: "Leeds" } });
@@ -77,6 +78,41 @@ describe("the machine", () => {
     expect(machine.rows({ version: shown.version, from: 0, to: 3 })).toMatchObject([{ stains: { 0: "spaces" } }, { stains: { 1: "stray" } }, { state: "double" }]);
     expect(machine.rows({ version: 99, from: 0, to: 3 })).toBeNull();
   });
+  it("jumps from one stained cell to the next and starts again at the top", async () => {
+    const { show, machine } = await start("Name,Mail\nAda,ada@example.org\nBob,bob\nCy,cy@example.org\nDi,di@example.org\nEve,eve\nFay,fay@example.org\nGus,gus@example.org\n");
+    await show();
+    await machine.inspect();
+    const next = (after: number) => machine.seek({ stain: "stray", column: "c1", after });
+    expect([next(-1), next(1), next(4)]).toEqual([{ row: 1, column: 1 }, { row: 4, column: 1 }, { row: 1, column: 1 }]);
+    expect(machine.seek({ stain: "lost", column: null, after: -1 })).toBeNull();
+  });
+  it("goes back to the table before a step while that step is being changed", async () => {
+    const { show, machine } = await start("Name,Town\nada,Leeds\nbob,York\n");
+    const split: Step = { id: "s", kind: "split", column: "c1", by: "e", at: "first", names: ["A", "B"], keep: false };
+    const first = await show({ steps: [upper, split], trial: { step: null, at: 0 } });
+    expect(first.list.map(({ cells }) => cells)).toEqual([["ada", "Leeds"], ["bob", "York"]]);
+    expect(first.before.map(({ id }) => id)).toEqual(["c0", "c1"]);
+    expect(first.size).toEqual({ rows: 2, columns: 3 });
+    // What is found out about the finished table does not change what is on screen.
+    await machine.inspect();
+    expect(machine.rows({ version: first.version, from: 0, to: 1 })?.[0].cells).toEqual(["ada", "Leeds"]);
+    const tried = await show({ steps: [upper, split], trial: { step: { ...split, by: "o" }, at: 1 } });
+    expect(tried.before.map(({ name }) => name)).toEqual(["Name", "Town"]);
+    // The column that goes stands where it was, in front of the two that come.
+    expect(tried.columns.map(({ name, state }) => [name, state])).toEqual([["Name", undefined], ["Town", "gone"], ["A", "fresh"], ["B", "fresh"]]);
+    expect(tried.list[1].cells).toEqual(["BOB", "", "Y", "rk"]);
+  });
+  it("knows the values of a column before and after any step", async () => {
+    const { show, machine } = await start("Name\nada\nbob\nada\n");
+    await show({ steps: [upper] });
+    expect(machine.values({ column: "c0", search: "", at: 0 }).values).toEqual([["ada", 2], ["bob", 1]]);
+    expect(machine.values({ column: "c0", search: "b", at: null })).toEqual({ values: [["BOB", 1]], all: 1 });
+  });
+  it("keeps the open file when the next one cannot be read", async () => {
+    const { show, machine } = await start("Name\nada\n");
+    await expect(machine.open({ slot: "main", name: "b.csv", file: new Blob(["\n\n"]), language: "en", columnName: "" })).rejects.toThrow("empty");
+    expect((await show()).list).toHaveLength(1);
+  });
   it("gives up on a question when a newer one comes in", async () => {
     const { machine } = await start("A\n1\n");
     const ask = { sheet: "", reading: {}, steps: [], trial: null, search: "", touched: false };
@@ -87,7 +123,7 @@ describe("the machine", () => {
   it("washes everything that is ticked, looking again after each round", async () => {
     const { show, machine } = await start(societyCsv());
     await show();
-    const steps = await machine.wash({ chosen: [], refused: ["fillers"], id: "w" });
+    const steps = await machine.wash({ chosen: [], refused: ["fillers"], kinds: null, id: "w" });
     const kinds = steps.map(({ kind }) => kind);
     expect(kinds.slice(0, 4)).toEqual(["letters", "spaces", "blankRows", "blankColumns"]);
     expect(kinds).not.toContain("fillers");
@@ -95,6 +131,7 @@ describe("the machine", () => {
     const { list } = await show({ steps });
     // Otto Blume stands in the list twice, typed so differently that only the wash shows it.
     expect(list.filter(({ cells }) => cells[0] === "Otto Blume")).toHaveLength(1);
+    expect((await machine.wash({ chosen: [], refused: [], kinds: ["doubles"], id: "x" })).map(({ kind }) => kind)).toEqual([]);
     // No merge may bring back a space that an earlier step took out.
     expect(list.flatMap(({ cells }) => cells).filter((text) => text !== text.trim())).toEqual([]);
   });
@@ -102,7 +139,7 @@ describe("the machine", () => {
     const { show, machine } = await start("Name,Town\nAda,leeds\nBob,York\n");
     await show();
     await machine.open({ slot: "second", name: "b.csv", file: new Blob(["Place,Region\nLeeds,North\nYORK,North too\nHull,x\n"]), language: "en", columnName: "" });
-    const peek = await machine.peek({ sheet: "", reading: {}, column: "c1" });
+    const peek = await machine.peek({ sheet: "", reading: {}, column: "c1", at: null });
     expect(peek.columns.map(({ name, share }) => [name, share])).toEqual([["Place", 1], ["Region", 0]]);
     const table = await machine.lookup({ sheet: "", reading: {}, key: "c0", columns: ["c1"], id: "t1", name: "b.csv" });
     const lookup = step("l", { kind: "lookup", column: "c1", table, loose: true, otherwise: "" });
@@ -110,6 +147,9 @@ describe("the machine", () => {
     // After the first time only the name of the table is sent.
     const packed = { ...lookup, table: { ...table, keys: [], columns: [{ name: "Region", values: [] }] } } as Step;
     expect((await show({ steps: [packed, upper] })).list.map(({ cells }) => cells)).toEqual([["ADA", "leeds", "North"], ["BOB", "York", "North too"]]);
+    // Rows without a partner are counted, so that the form can say how many have one.
+    const strict = await show({ trial: { step: { ...lookup, loose: false } as Step, at: 0 } });
+    expect(strict.trial).toMatchObject({ unread: 2, size: { before: 2, after: 2 } });
   });
 });
 

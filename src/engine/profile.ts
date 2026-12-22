@@ -25,6 +25,8 @@ export type Profile = {
   shapeCount: number;
   /** Lowest and highest number, first and last day, or shortest and longest text. */
   ends: readonly [string, string] | null;
+  /** From top to bottom, how much of each part of the column is filled: one entry for each row, or for each of 120 slices. */
+  fill: readonly number[];
   /** For numbers. */
   mean: number | null;
   sum: number | null;
@@ -133,6 +135,17 @@ function dateBars(values: readonly [number, number][]): Bar[] {
   return bars;
 }
 
+const slices = 120;
+function fillOf(cells: Cells): number[] {
+  const parts = Math.min(slices, cells.length);
+  return Array.from({ length: parts }, (_, part) => {
+    const [from, to] = [Math.floor((part * cells.length) / parts), Math.floor(((part + 1) * cells.length) / parts)];
+    let filled = 0;
+    for (let row = from; row < to; row += 1) if (!isBlank(cells[row])) filled += 1;
+    return filled / (to - from);
+  });
+}
+
 export function profileOf(cells: Cells, heading = "", counts: ReadonlyMap<string, number> = countValues(cells)): Profile {
   let filled = 0;
   let distinct = 0;
@@ -145,7 +158,7 @@ export function profileOf(cells: Cells, heading = "", counts: ReadonlyMap<string
   }
   top.sort((a, b) => b.count - a.count);
   const { kind } = kindOf(counts, heading);
-  const base = { rows: cells.length, filled, distinct, kind, mean: null, sum: null, ends: null } as const;
+  const base = { rows: cells.length, filled, distinct, kind, fill: fillOf(cells), mean: null, sum: null, ends: null } as const;
   if (kind === "empty") return { ...base, fits: 0, chart: "values", bars: [], rest: 0, top: [], shapes: [], shapeCount: 0 };
 
   const byShape = new Map<string, { shape: string; count: number; example: string }>();

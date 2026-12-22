@@ -26,6 +26,3 @@ export const pages = [
   { href: "/faq/", title: "FAQ" },
   { href: "/privacy/", title: "Privacy" },
 ] as const;
-
-/** For the old editor, which goes with the next step. */
-export const navLinks = pages.map(({ href, title }) => ({ href, label: title }));
