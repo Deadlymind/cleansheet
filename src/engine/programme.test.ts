@@ -40,10 +40,10 @@ describe("programmes", () => {
     const long = tableOf(["Day", "Sum"], [["03/19/2026", "1.234,50"], ["04/08/2026", "2.000"]]);
     const short = tableOf(["Day", "Sum"], [["04/08/2026", "2.000"]]);
     const { outcomes } = wash(long, list);
-    expect(outcomes.map(({ learnt }) => learnt)).toEqual(["month", ","]);
+    expect(outcomes.map((outcome) => outcome?.learnt)).toEqual(["month", ","]);
     // Alone, the short list cannot be read. With the programme it can.
     expect(rowsOf(wash(short, list).table)).toEqual([["04/08/2026", "2.000"]]);
-    const made = makeProgramme("p2", "Sums", list.map((step, index) => knowing(step, outcomes[index].learnt)), long.columns);
+    const made = makeProgramme("p2", "Sums", list.map((step, index) => knowing(step, outcomes[index]?.learnt)), long.columns);
     const passedOn = openProgramme(writeProgramme(made));
     expect(passedOn?.steps).toEqual(made.steps);
     expect(rowsOf(wash(short, fitProgramme(made, short).steps).table)).toEqual([["2026-04-08", "2000"]]);
