@@ -398,7 +398,7 @@ export function Editor() {
             <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
             <div className="order-last flex min-w-0 basis-full items-center gap-2 sm:order-none sm:flex-1 sm:basis-auto">
               <FileSpreadsheet className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
-              <span translate="no" className="max-w-[9rem] truncate text-sm font-medium sm:max-w-[16rem]" title={sourceName}>
+              <span translate="no" dir="auto" className="max-w-[9rem] truncate text-sm font-medium sm:max-w-[16rem]" title={sourceName}>
                 {sourceName}
               </span>
               <Badge variant="secondary" className="hidden tabular md:inline-flex">
@@ -431,7 +431,7 @@ export function Editor() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon" onClick={undo} disabled={!canUndo} aria-label="Undo">
-                    <Undo2 />
+                    <Undo2 className="rtl:rotate-y-180" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent translate="no">{t("Undo")} {canUndo && state.present && `“${display(state.present.label)}”`} (Ctrl+Z)</TooltipContent>
@@ -439,7 +439,7 @@ export function Editor() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon" onClick={redo} disabled={!canRedo} aria-label="Redo">
-                    <Redo2 />
+                    <Redo2 className="rtl:rotate-y-180" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent translate="no">{t("Redo")} {canRedo && `“${display(state.future[0].label)}”`} (Ctrl+Y)</TooltipContent>
@@ -499,7 +499,7 @@ export function Editor() {
               <Button variant="outline" size="sm" className="xl:hidden" onClick={() => setMobilePanel(true)}>
                 <SlidersHorizontal /> Tools
               </Button>
-              <div className="relative w-full max-w-xs">
+              <div className="relative min-w-0 flex-1 max-w-xs">
                 <Search className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
@@ -524,7 +524,7 @@ export function Editor() {
                   ? t("{shown} of {total} rows", { shown: formatCount(viewRows.length), total: formatCount(dataset.rows.length) })
                   : dimensions(dataset)}
               </span>
-              <span className="ms-auto hidden text-xs text-muted-foreground xl:inline">
+              <span className="ms-auto hidden min-w-0 max-w-xs text-xs text-muted-foreground 2xl:inline">
                 Double-click a cell or header to edit · drag headers to reorder
               </span>
             </div>
@@ -579,7 +579,7 @@ export function Editor() {
                 <SheetTitle>Tools</SheetTitle>
                 <SheetDescription>Clean and reshape your data.</SheetDescription>
               </SheetHeader>
-              <Tabs defaultValue="tools" className="min-h-0 flex-1 gap-0">
+              <Tabs dir={rtl() ? "rtl" : "ltr"} defaultValue="tools" className="min-h-0 flex-1 gap-0">
                 <TabsList className="mx-3 mt-3 w-auto">
                   <TabsTrigger value="tools">Tools</TabsTrigger>
                   <TabsTrigger value="history" translate="no">{t("History")} ({formatCount(state.past.length)})</TabsTrigger>

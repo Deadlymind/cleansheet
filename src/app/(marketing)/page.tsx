@@ -35,7 +35,7 @@ const features = [
   { icon: Replace, title: "Find & replace", text: "Replace text, whole cells or regex patterns, and fill empty cells in bulk." },
   { icon: Filter, title: "Filter rows", text: "Keep or remove rows by picking values or using conditions like contains or greater than." },
   { icon: Columns3, title: "Rename, reorder, delete", text: "Drag column headers, rename inline, or reshape everything in the column manager." },
-  { icon: Undo2, title: "Undo, redo & restore", text: "A full history of every step. Jump back anywhere or restore the original data." },
+  { icon: Undo2, title: "Undo, redo & restore", text: "Go back to an earlier step in your history or restore the original data." },
   { icon: BarChart3, title: "Before & after stats", text: "See rows, duplicates, blanks and messy cells shrink as you clean." },
   { icon: Layers, title: "Excel worksheets", text: "Open .xlsx, .xls and .ods workbooks and switch between worksheets." },
   { icon: Download, title: "Export CSV or Excel", text: "Download clean CSV, TSV or XLSX files, with Excel-friendly encoding." },
@@ -63,8 +63,8 @@ const clean = [
 function MiniTable({ rows, tone }: { rows: string[][]; tone: "before" | "after" }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card text-[12px] shadow-sm">
-      <div className="flex items-center justify-between border-b bg-muted/50 px-3 py-2">
-        <span className="font-medium">{tone === "before" ? "contacts.csv" : "contacts-cleaned.csv"}</span>
+      <div className="flex flex-wrap items-center justify-between gap-1 border-b bg-muted/50 px-3 py-2">
+        <span dir="auto" className="break-all font-medium">{tone === "before" ? "contacts.csv" : "contacts-cleaned.csv"}</span>
         <span
           className={
             tone === "before"
@@ -134,12 +134,12 @@ export default function HomePage() {
               exports a tidy CSV or Excel file. Your data never leaves your device.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <Button asChild size="lg" className="h-11 bg-brand px-5 text-base text-brand-foreground hover:bg-brand/90">
+              <Button asChild size="lg" className="min-h-11 h-auto whitespace-normal bg-brand px-5 text-base text-brand-foreground hover:bg-brand/90">
                 <Link href="/editor/">
-                  Open the editor <ArrowRight />
+                  Open the editor <ArrowRight className="rtl:rotate-180" />
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="h-11 px-5 text-base">
+              <Button asChild size="lg" variant="outline" className="min-h-11 h-auto whitespace-normal px-5 text-base">
                 <Link href="/editor/?sample=contacts">Try with sample data</Link>
               </Button>
             </div>
@@ -175,7 +175,7 @@ export default function HomePage() {
             <MiniTable rows={messy} tone="before" />
             <div className="flex justify-center">
               <span className="flex size-10 items-center justify-center rounded-full border bg-background text-brand shadow-sm">
-                <ArrowRight className="size-5 rotate-90 lg:rotate-0" />
+                <ArrowRight className="size-5 rotate-90 lg:rotate-0 lg:rtl:rotate-180" />
               </span>
             </div>
             <MiniTable rows={clean} tone="after" />
@@ -190,7 +190,7 @@ export default function HomePage() {
             <p className="text-sm font-medium text-brand">Features</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight">Everything you need to tidy a spreadsheet</h2>
             <p className="mt-3 text-muted-foreground">
-              A focused toolkit for the cleanup jobs that eat your afternoon, in a fast, familiar spreadsheet workspace.
+              Use familiar spreadsheet tools to clean up entire rows and columns at once.
             </p>
           </div>
           <div className="grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
@@ -214,7 +214,7 @@ export default function HomePage() {
           <ol className="grid gap-6 md:grid-cols-3">
             {steps.map((s, i) => (
               <li key={s.title} className="relative rounded-2xl border bg-background p-6">
-                <span className="absolute top-6 right-6 text-sm font-medium text-muted-foreground tabular">0{i + 1}</span>
+                <span className="absolute top-6 end-6 text-sm font-medium text-muted-foreground tabular">0{i + 1}</span>
                 <s.icon className="mb-4 size-6 text-brand" />
                 <h3 className="font-medium">{s.title}</h3>
                 <p className="mt-1.5 text-sm text-muted-foreground">{s.text}</p>
@@ -237,7 +237,7 @@ export default function HomePage() {
             </p>
             <Button asChild variant="link" className="mt-2 px-0">
               <Link href="/privacy/">
-                Read the privacy policy <ArrowRight />
+                Read the privacy policy <ArrowRight className="rtl:rotate-180" />
               </Link>
             </Button>
           </div>
@@ -245,7 +245,7 @@ export default function HomePage() {
             {[
               { icon: Lock, t: "No uploads", d: "Files are read locally with the File API." },
               { icon: Zap, t: "Instant", d: "No waiting on servers. Changes apply immediately." },
-              { icon: ShieldCheck, t: "No account", d: "Nothing to sign up for, nothing to leak." },
+              { icon: ShieldCheck, t: "No account", d: "You can use every tool without signing up." },
               { icon: FileSpreadsheet, t: "Original untouched", d: "Exports are new files; your source is never modified." },
             ].map((x) => (
               <div key={x.t} className="rounded-xl border p-5">
@@ -273,7 +273,7 @@ export default function HomePage() {
           <div className="mt-8 text-center">
             <Button asChild variant="outline">
               <Link href="/faq/">
-                See all questions <ArrowRight />
+                See all questions <ArrowRight className="rtl:rotate-180" />
               </Link>
             </Button>
           </div>
@@ -286,12 +286,12 @@ export default function HomePage() {
           <h2 className="text-3xl font-semibold tracking-tight text-balance">Ready to clean your spreadsheet?</h2>
           <p className="max-w-lg text-muted-foreground">Open a file or explore with sample data. It takes seconds and costs nothing.</p>
           <div className="flex flex-wrap justify-center gap-3">
-            <Button asChild size="lg" className="h-11 bg-brand px-5 text-base text-brand-foreground hover:bg-brand/90">
+            <Button asChild size="lg" className="min-h-11 h-auto whitespace-normal bg-brand px-5 text-base text-brand-foreground hover:bg-brand/90">
               <Link href="/editor/">
-                Open the editor <ArrowRight />
+                Open the editor <ArrowRight className="rtl:rotate-180" />
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="h-11 px-5 text-base">
+            <Button asChild size="lg" variant="outline" className="min-h-11 h-auto whitespace-normal px-5 text-base">
               <Link href="/editor/?sample=orders">Try an Excel workbook</Link>
             </Button>
           </div>

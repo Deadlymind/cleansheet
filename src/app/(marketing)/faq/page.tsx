@@ -44,7 +44,7 @@ export default function FaqPage() {
         </div>
         <Button asChild>
           <Link href="/editor/?sample=contacts">
-            Try the editor <ArrowRight />
+            Try the editor <ArrowRight className="rtl:rotate-180" />
           </Link>
         </Button>
       </div>

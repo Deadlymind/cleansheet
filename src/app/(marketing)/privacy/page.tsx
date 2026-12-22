@@ -33,7 +33,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "Cookies and local storage",
     body: [
-      "CleanSheet does not use tracking or advertising cookies. Your light or dark theme preference is saved in your browser's local storage so it persists between visits. You can clear it at any time from your browser settings.",
+      "CleanSheet does not use tracking or advertising cookies. Your browser saves your theme and language preferences in local storage for future visits. You can clear these preferences in your browser settings at any time.",
     ],
   },
   {

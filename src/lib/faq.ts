@@ -25,7 +25,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Can I undo a change?",
-    a: "Every action is recorded in the history panel. Use Undo and Redo (Ctrl+Z / Ctrl+Y), jump to any earlier step, or restore the original data with one click.",
+    a: "The history panel keeps up to 100 recent changes. Use Undo and Redo (Ctrl+Z / Ctrl+Y), go back to a saved step or restore the original data.",
   },
   {
     q: "How do I choose a worksheet in an Excel file?",

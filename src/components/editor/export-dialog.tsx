@@ -44,12 +44,12 @@ function FormatCard({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "flex items-start gap-3 rounded-xl border p-3 text-start transition-colors hover:bg-muted/60",
+        "flex min-w-0 items-start gap-2 rounded-xl border p-3 text-start transition-colors hover:bg-muted/60",
         selected && "border-brand bg-brand-soft hover:bg-brand-soft",
       )}
     >
       <Icon className={cn("mt-0.5 size-5", selected ? "text-brand" : "text-muted-foreground")} />
-      <span className="grid gap-0.5">
+      <span className="grid min-w-0 gap-0.5 break-words">
         <span className="text-sm font-medium">{title}</span>
         <span className="text-xs text-muted-foreground">{hint}</span>
       </span>
@@ -111,7 +111,8 @@ export function ExportDialog({
           <DialogHeader>
             <DialogTitle>Export cleaned data</DialogTitle>
             <DialogDescription translate="no">
-              {dimensions(dataset)}. {t("The file is created on your device; nothing is uploaded.")}
+              <span className="block">{dimensions(dataset)}</span>
+              {t("The file is created on your device; nothing is uploaded.")}
             </DialogDescription>
           </DialogHeader>
 
@@ -125,7 +126,7 @@ export function ExportDialog({
               <Label htmlFor="export-name">File name</Label>
               <div className="flex items-center gap-2">
                 <Input dir="auto" id="export-name" value={name} onChange={(e) => setName(e.target.value)} />
-                <span className="text-sm text-muted-foreground">.{format === "csv" ? (delimiter === "\t" ? "tsv" : "csv") : "xlsx"}</span>
+                <span dir="ltr" className="text-sm text-muted-foreground">.{format === "csv" ? (delimiter === "\t" ? "tsv" : "csv") : "xlsx"}</span>
               </div>
             </div>
 
@@ -183,7 +184,7 @@ export function ExportDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={!name.trim()} className="bg-brand text-brand-foreground hover:bg-brand/90">
-              <Download /> <span translate="no">{t("Download {format}", { format: format === "csv" && delimiter === "\t" ? "TSV" : format.toUpperCase() })}</span>
+              <Download /> <span translate="no" dir="auto">{t("Download {format}", { format: format === "csv" && delimiter === "\t" ? "TSV" : format.toUpperCase() })}</span>
             </Button>
           </DialogFooter>
         </form>

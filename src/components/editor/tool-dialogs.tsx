@@ -95,7 +95,7 @@ function Shell({
               </span>
               {def.label}
             </DialogTitle>
-            <DialogDescription translate="no">{t(def.description)}.</DialogDescription>
+            <DialogDescription translate="no">{t(def.description)}</DialogDescription>
           </DialogHeader>
           <div className="space-y-5 py-1">{children}</div>
           {preview && (
@@ -105,7 +105,7 @@ function Shell({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" className="h-auto whitespace-normal" disabled={!canApply} translate="no">
+            <Button type="submit" className="min-h-8 h-auto whitespace-normal py-1.5" disabled={!canApply} translate="no">
               {t(applyLabel)}
             </Button>
           </DialogFooter>
@@ -296,7 +296,7 @@ export function CaseDialog({ dataset, columnId, onApply, onClose }: ToolDialogPr
           </div>
           {sample && (
             <div className="flex flex-wrap items-center gap-2">
-              <Before>{sample.before}</Before> <ArrowRight className="size-3.5" /> <After>{sample.after}</After>
+              <Before>{sample.before}</Before> <ArrowRight className="size-3.5 rtl:rotate-180" /> <After>{sample.after}</After>
             </div>
           )}
         </div>
@@ -380,7 +380,7 @@ export function PhoneDialog({ dataset, columnId, onApply, onClose }: ToolDialogP
             <ul className="space-y-1">
               {examples.map((e) => (
                 <li key={e.before} className="flex flex-wrap items-center gap-2">
-                  <Before>{e.before}</Before> <ArrowRight className="size-3.5" /> <After>{e.after}</After>
+                  <Before>{e.before}</Before> <ArrowRight className="size-3.5 rtl:rotate-180" /> <After>{e.after}</After>
                 </li>
               ))}
             </ul>
@@ -582,7 +582,7 @@ export function FilterDialog({ dataset, columnId, onApply, onClose }: ToolDialog
 
       {operator === "inList" ? (
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">Values</span>
             <div className="flex items-center gap-1">
               <Button type="button" variant="ghost" size="xs" onClick={() => setValues(visibleValues.map((d) => d.value))}>
@@ -731,12 +731,12 @@ export function ColumnsDialog({ dataset, onApply, onClose }: ToolDialogProps) {
           <RotateCcw /> Reset
         </Button>
       </div>
-      <ol className="max-h-[50dvh] space-y-1.5 overflow-y-auto pr-1">
+      <ol className="max-h-[50dvh] space-y-1.5 overflow-y-auto pe-1">
         {items.map((item, i) => {
           const original = dataset.columns.find((c) => c.id === item.id)?.name;
           return (
             <li key={item.id} className={cn("flex items-center gap-2 rounded-lg border bg-background p-1.5", item.deleted && "bg-muted/50")}>
-              <span className="w-6 text-right text-xs text-muted-foreground tabular">{fmt(i + 1)}</span>
+              <span className="w-6 text-end text-xs text-muted-foreground tabular">{fmt(i + 1)}</span>
               <Input
                 value={item.name}
                 disabled={item.deleted}
