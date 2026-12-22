@@ -32,6 +32,7 @@ test("puts own files into one table and keeps them on the line", async ({ page }
   ]);
   await expect(page.getByText("This file has a .xlsx extension")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 3 })).toHaveCount(3);
+  await settle(page, 700);
   await shoot(page, "batch-own-files");
   await page.getByLabel("All in one table").check();
   const { name, bytes } = await texts(page, () => page.getByRole("button", { name: "Download one table" }).click());

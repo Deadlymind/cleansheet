@@ -2,7 +2,6 @@
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref, useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Pulley } from "@/components/line-parts";
-import type { FindingKind } from "@/engine/findings";
 import { columnsOf } from "@/engine/programme";
 import { t } from "@/i18n";
 import { isWriting } from "@/kit";
@@ -10,6 +9,7 @@ import { vars } from "@/lib/vars";
 import type { ShownColumn } from "@/machine/types";
 import { useLocale } from "@/use-locale";
 import { cellMenu, columnMenu, rowMenu } from "./grid-menus";
+import { crumpling } from "./finding-words";
 import { GridHead } from "./grid-head";
 import { type Across, GridLine } from "./grid-line";
 import { columnsShown, heightOf, landing, rowsShown, scrollFor } from "./grid-window";
@@ -19,7 +19,6 @@ import type { Desk, GridHandle } from "./use-desk";
 import { narrow, useMedia } from "./use-media";
 import { narrowest, widest } from "./widths";
 
-const crumpling: ReadonlySet<FindingKind> = new Set(["phones", "dates", "numbers"]);
 const noColumns: readonly ShownColumn[] = [];
 type Look = { top: number; left: number; height: number; width: number };
 type Editing = { id: number; column: string; row: number; place: number; text: string };
@@ -445,6 +444,7 @@ export function Grid({ desk, ref }: { desk: Desk; ref: Ref<GridHandle> }) {
                     fresh={seen.fresh.size ? seen.fresh : null}
                     wave={seen.wave}
                     delay={seen.fresh.size ? Math.min(40, index - down.from) : 0}
+                    language={language}
                   />
                 );
               })}

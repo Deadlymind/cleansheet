@@ -19,7 +19,7 @@ function encodingName({ id, languages }: (typeof encodings)[number]): string {
   return `${name} (${some.join(", ")}${languages.length > 3 ? " …" : ""})`;
 }
 export function separatorName(separator: string): string {
-  const names: Partial<Record<string, string>> = { ",": t("Comma ( , )"), ";": t("Semicolon ( ; ) — common in Europe"), "\t": t("Tab (TSV)"), "|": t("Pipe ( | )"), "": t("None: each line is one cell") };
+  const names: Partial<Record<string, string>> = { ",": t("Comma ( , )"), ";": t("Semicolon ( ; )"), "\t": t("Tab (TSV)"), "|": t("Pipe ( | )"), "": t("None: each line is one cell") };
   return names[separator] ?? separator;
 }
 
@@ -59,11 +59,15 @@ export function ReadingPanel({ desk }: { desk: Desk }) {
               <label key={index} className="check">
                 <input type="radio" name="heading" checked={heading === index + 1} onChange={() => desk.read({ heading: index + 1 })} />
                 <span>
-                  {line.slice(0, 8).map((cell, place) => (
-                    <i key={place} dir="auto">
-                      {cell.slice(0, 40)}
-                    </i>
-                  ))}
+                  {line.some((cell) => cell.trim()) ? (
+                    line.slice(0, 8).map((cell, place) => (
+                      <i key={place} dir="auto">
+                        {cell.slice(0, 60)}
+                      </i>
+                    ))
+                  ) : (
+                    <em>{t("Empty line")}</em>
+                  )}
                 </span>
               </label>
             ))}

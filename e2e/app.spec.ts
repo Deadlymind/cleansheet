@@ -88,6 +88,7 @@ test("is written in with the keyboard alone, and keeps the work after a reload",
   await expect(cell(page, 0, 0)).toHaveText("Minka");
   await page.keyboard.press("F2");
   await page.keyboard.type("y");
+  await settle(page, 400);
   await shoot(page, "app-writing");
   await page.keyboard.press("Tab");
   await expect(cell(page, 1, 0)).toHaveText("Rexy");
@@ -174,9 +175,10 @@ test("shows what a tool would do before it does it", async ({ page }) => {
   await expect(label(page).getByText("10 rows will go.")).toBeVisible();
   await settle(page, 400);
   await shoot(page, "app-duplicates");
-  await label(page).getByLabel("Show only the rows that go").check();
+  await label(page).getByRole("button", { name: "Show them" }).click();
   await expect(size(page)).toContainText("10 of 164 rows");
-  await label(page).getByLabel("Show only the rows that go").uncheck();
+  await label(page).getByRole("button", { name: "Show all rows" }).click();
+  await expect(size(page)).toContainText("164 rows");
   // The table shows a preview, so nobody can write in it.
   await cell(page, 0, 0).dblclick();
   await expect(page.getByText("Finish the tool first.")).toBeVisible();
@@ -264,10 +266,11 @@ test("filters, splits and joins", async ({ page }) => {
   await tool(page, "Columns", "Split a column");
   // It starts with the column that is selected, and there is nothing to split in the towns.
   await expect(label(page).getByText("This sign is in none of the cells.")).toBeVisible();
-  await label(page).getByLabel("Column", { exact: true }).selectOption({ label: "Name" });
+  await label(page).getByRole("combobox", { name: "Column", exact: true }).selectOption({ label: "Name" });
   await label(page).getByLabel("Name of new column 1").fill("First");
   await label(page).getByLabel("Name of new column 2").fill("Last");
   await expect(cell(page, 0, 1)).toHaveText("Ada");
+  await settle(page, 400);
   await shoot(page, "app-split");
   await apply(page, "Split a column");
   await expect(headings(page)).toHaveText(["First", "Last", "Town", "Pay"]);
@@ -335,6 +338,7 @@ test("says what is wrong with a file and keeps the open one", async ({ page }) =
   const input = page.locator('input[type="file"]').first();
   await input.setInputFiles(file("broken.xlsx", "this is not a workbook"));
   await expect(page.getByText("Couldn't open broken.xlsx")).toBeVisible();
+  await settle(page, 400);
   await shoot(page, "app-error");
   await input.setInputFiles(file("empty.csv", "\n\n"));
   await expect(page.getByText("Couldn't open empty.csv")).toBeVisible();
@@ -348,6 +352,7 @@ test("saves the steps as a programme and runs them on the next file", async ({ p
   await expect(size(page)).toContainText("2 rows");
   await label(page).getByRole("button", { name: "Save these steps" }).click();
   await label(page).getByLabel("Save these steps as").fill("Monthly list");
+  await settle(page, 300);
   await shoot(page, "app-programmes");
   await label(page).getByRole("button", { name: "Save programme" }).click();
   await expect(page.getByText("Saved “Monthly list”")).toBeVisible();
@@ -375,7 +380,7 @@ test("writes a workbook with every sheet, and other formats", async ({ page }) =
   await settle(page, 300);
   await shoot(page, "app-export");
   await label(page).getByLabel("All worksheets, each with its own steps").check();
-  const book = await saved(page, () => label(page).getByRole("button", { name: "Download q3-sales-cleaned.xlsx" }).click());
+  const book = await saved(page, () => label(page).getByRole("button", { name: "Download XLSX" }).click());
   expect(book.name).toBe("q3-sales-cleaned.xlsx");
   expect(book.bytes.subarray(0, 2).toString()).toBe("PK");
   // What was written can be read again.
@@ -385,9 +390,31 @@ test("writes a workbook with every sheet, and other formats", async ({ page }) =
   await expect(size(page)).toContainText("52 rows");
   await page.getByRole("button", { name: "Download", exact: true }).click();
   await label(page).getByRole("radio", { name: /JSON/ }).check();
-  const { name, bytes } = await saved(page, () => label(page).getByRole("button", { name: /^Download .*json$/ }).click());
+  const { name, bytes } = await saved(page, () => label(page).getByRole("button", { name: "Download JSON" }).click());
   expect(name).toBe("q3-sales-cleaned.json");
   expect(JSON.parse(bytes.toString("utf8"))[0]).toMatchObject({ "Order ID": "SO-01001", Customer: "OLIVER JOHNSON" });
+});
+
+test("says why a cell is marked and what the file said in it", async ({ page }) => {
+  await open(page);
+  const says = page.locator(".status-cell");
+  // The third row has a garbled name, and a phone number in another shape than most.
+  await cell(page, 2, 0).click();
+  await expect(says).toContainText("Garbled letters");
+  await cell(page, 2, 2).click();
+  await expect(says).toContainText("Mixed phone numbers");
+  await label(page).getByRole("button", { name: "Wash this table" }).click();
+  await expect(cell(page, 2, 0)).toHaveText("Paz García");
+  await cell(page, 2, 0).click();
+  await expect(says).toHaveText("MemberPaz GarcíaIn the file: Paz GarcÃ\u00ada");
+  await settle(page, 300);
+  await shoot(page, "app-origin");
+  await cell(page, 2, 0).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Put back what the file says" }).click();
+  await expect(cell(page, 2, 0)).toHaveText("Paz GarcÃ\u00ada");
+  await expect(steps(page).getByRole("listitem")).toHaveCount(13);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(cell(page, 2, 0)).toHaveText("Paz García");
 });
 
 test("shows what is in a column", async ({ page }) => {
@@ -504,7 +531,7 @@ test.describe("on a phone", () => {
     await dock.getByRole("button", { name: "Download" }).tap();
     await settle(page, 300);
     await shoot(page, "app-phone-export");
-    const { name } = await saved(page, () => label(page).getByRole("button", { name: /^Download odd/ }).tap());
+    const { name } = await saved(page, () => label(page).getByRole("button", { name: "Download CSV" }).tap());
     expect(name).toBe("odd-sock-society-cleaned.csv");
     expect(await overflow(page)).toEqual([]);
     expect(problems).toEqual([]);

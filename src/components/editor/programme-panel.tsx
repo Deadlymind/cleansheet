@@ -35,11 +35,13 @@ export function ProgrammePanel({ desk }: { desk: Desk }) {
   useLocale();
   const { report, seen, steps, shown } = desk;
   const saved = useProgrammes();
+  const body = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const count = useRef(steps.length);
-  // A step that was just added should not have to be looked for.
+  // A step that was just added should not have to be looked for. After a whole wash, what is left counts more.
   useEffect(() => {
-    if (steps.length > count.current) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
+    if (steps.length > count.current + 1) body.current?.scrollTo({ top: 0 });
+    else if (steps.length > count.current) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
     count.current = steps.length;
   }, [steps.length]);
 
@@ -51,7 +53,7 @@ export function ProgrammePanel({ desk }: { desk: Desk }) {
   return (
     <>
       <PanelHead desk={desk} title={t("Wash programme")} take={desk.panel !== null} />
-      <div className="side-body">
+      <div ref={body} className="side-body">
         <p className="stains" data-clean={(report && !stains) || undefined} data-user-content="" aria-live="polite">
           {report ? (stains ? counted(stains, "{count} stain left", "{count} stains left") : t("All clean")) : t("Looking for stains…")}
         </p>
@@ -64,6 +66,7 @@ export function ProgrammePanel({ desk }: { desk: Desk }) {
             </button>
           </div>
         ))}
+        {stains && steps.length && !ticked ? <p className="side-note">A wash never guesses. What is left is for you to decide.</p> : null}
         {findings.length ? <FindingsList desk={desk} findings={findings} /> : null}
         {report && !stains && shown ? (
           <p className="side-note" data-user-content="">
@@ -91,7 +94,7 @@ export function ProgrammePanel({ desk }: { desk: Desk }) {
         ) : null}
         <button type="button" className={ticked ? "text-button" : "btn"} onClick={() => desk.show({ kind: "programmes" })}>
           {ticked ? null : <BookmarkPlus size={19} aria-hidden="true" />}
-          {steps.length ? "Save these steps" : "Saved programmes"}
+          {steps.length ? "Save these steps" : "Programmes"}
         </button>
       </div>
     </>

@@ -44,6 +44,27 @@ export function Radios<Value extends string>({ legend, value, options, onChange 
   );
 }
 
+/** One of a few with short names, side by side. Below them stands what the chosen one is good for. */
+export function Segments<Value extends string>({ legend, value, options, onChange }: { legend: string; value: Value; options: readonly (Option<Value> & { note: string })[]; onChange: (value: Value) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="form-set">
+      <legend className="form-name">{legend}</legend>
+      <div className="segments" data-user-content="">
+        {options.map((option) => (
+          <label key={option.value}>
+            <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      <p className="segments-note" data-user-content="">
+        {options.find((option) => option.value === value)?.note}
+      </p>
+    </fieldset>
+  );
+}
+
 export function Check({ checked, onChange, children, note }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode; note?: string }) {
   return (
     <label className="check">
@@ -56,7 +77,8 @@ export function Check({ checked, onChange, children, note }: { checked: boolean;
   );
 }
 
-export function TextLine({ label, value, onChange, note, fault, placeholder, inputMode }: { label: string; value: string; onChange: (value: string) => void; note?: string; fault?: string; placeholder?: string; inputMode?: "tel" | "numeric" }) {
+type TextProps = { label: string; value: string; onChange: (value: string) => void; note?: string; fault?: string; placeholder?: string; inputMode?: "tel" | "numeric"; /** Stands behind the field and cannot be changed. */ ending?: string };
+export function TextLine({ label, value, onChange, note, fault, placeholder, inputMode, ending }: TextProps) {
   const id = useId();
   const more = fault || note;
   return (
@@ -64,7 +86,10 @@ export function TextLine({ label, value, onChange, note, fault, placeholder, inp
       <label className="form-name" htmlFor={id}>
         {label}
       </label>
-      <input id={id} className="field" value={value} placeholder={placeholder} inputMode={inputMode} autoComplete="off" spellCheck={false} dir="auto" aria-invalid={fault ? true : undefined} aria-describedby={more ? `${id}-more` : undefined} onChange={(event) => onChange(event.target.value)} data-user-content="" />
+      <span className="field-line" data-user-content="">
+        <input id={id} className="field" value={value} placeholder={placeholder} inputMode={inputMode} autoComplete="off" spellCheck={false} dir="auto" aria-invalid={fault ? true : undefined} aria-describedby={more ? `${id}-more` : undefined} onChange={(event) => onChange(event.target.value)} />
+        {ending ? <span className="field-end">{ending}</span> : null}
+      </span>
       {more ? (
         <small id={`${id}-more`} className={fault ? "form-fault" : undefined}>
           {more}

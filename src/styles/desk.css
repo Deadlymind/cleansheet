@@ -16,8 +16,14 @@
 .desk-line {
   grid-area: line;
   position: relative;
+  /* What is stacked in the table stays below the pulley at its edge. */
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
+}
+/* The workspace fills the screen exactly, so there is no scroll bar to keep room for behind a sheet. */
+html:has(.desk):has(.k-sheet[open]) {
+  scrollbar-gutter: auto;
 }
 
 /* The upper edge: file, way back, tools, search, way out */
@@ -331,6 +337,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.status-cell > .status-text {
+  flex-shrink: 4;
+}
+.status-cell > .status-trouble {
+  flex: none;
+  color: var(--ochre-ink);
+  font-weight: 700;
+}
+.status-cell > .status-origin {
+  color: var(--ink-2);
+}
 .status-cell > span {
   min-width: 0;
   overflow: hidden;
@@ -614,6 +631,8 @@
     gap: 14px;
     min-height: 38px;
   }
+  /* The text itself stands in the table right above. */
+  .status-cell:has(.status-trouble, .status-origin) .status-text,
   .status-reading,
   .status-size span,
   .status-saved:not([data-refused]) {

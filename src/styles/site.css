@@ -208,7 +208,7 @@
 
 /* Text pages: a sheet of linen on the sky */
 .sheet {
-  max-width: var(--wide);
+  max-width: calc(var(--wide) + 2 * var(--gutter));
   margin-inline: auto;
   padding: clamp(20px, 3.4vw, 48px) var(--gutter) var(--section);
 }

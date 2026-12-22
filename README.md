@@ -17,7 +17,7 @@ Dirty tables go in, clean sheets come out. CleanSheet opens a CSV or Excel file,
 - Cells: trim, merge similar values, find and replace (also with regular expressions), change case, fill gaps, clear words for nothing, repair garbled letters
 - Formats: phone numbers, dates and numbers written one way. What can be read in two ways is listed and left alone until somebody decides
 
-**Remembers the steps.** Every change is a step with a switch: turn it off, change its options, take it out, or go back through the last 100 changes. Steps can be saved as a programme that finds its columns by their headings, whatever their order. It is offered again when the next file fits, and washes any number of files at once: each on its own, as a ZIP, or all in one table.
+**Remembers the steps.** Every change is a step with a switch: turn it off, change its options, take it out, or go back through the last 100 changes. The line below the table says why a cell is marked and what the file said in it, and any selection can be put back to that. Steps can be saved as a programme that finds its columns by their headings, whatever their order. It is offered again when the next file fits, and washes any number of files at once: each on its own, as a ZIP, or all in one table.
 
 **Works like a spreadsheet.** Type into cells, copy and paste blocks to and from Excel, move with the keyboard, drag columns by their pegs, search the rows. A click on a heading shows how full the column is, how its values are spread and in how many ways they are written.
 

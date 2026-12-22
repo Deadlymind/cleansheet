@@ -33,6 +33,15 @@ describe("spellings of the same thing", () => {
     expect(groups({ "Room 1": 3, "Room 2": 3, "Item 10": 1, "Item 11": 1 })).toEqual([]);
     expect(groups({ Anna: 2, Anne: 2, Rome: 1, Nome: 1 })).toEqual([]);
   });
+  it("keeps people apart who share a name", () => {
+    expect(groups({ "Lou Marlowe": 2, "Bo Marlowe": 1, "Pip Thistle": 1, "Kit Thistle": 1, "Tom Smith": 3, "Tim Smith": 2 })).toEqual([]);
+    expect(groups({ "Ellis Moss": 2, "Elliss Moss": 1 })).toMatchObject([{ to: "Ellis Moss", spellings: [{ sure: true }, { value: "Elliss Moss", sure: false }] }]);
+  });
+  it("takes a rare letter in a short word for a slip", () => {
+    expect(groups({ "Las Vegas": 12, "Los Vegas": 1 })).toMatchObject([{ to: "Las Vegas", spellings: [{ sure: true }, { value: "Los Vegas", sure: false }] }]);
+    expect(groups({ "Las Vegas": 3, "Los Vegas": 2 })).toEqual([]);
+    expect(groups({ "New York": 14, "Nwe York": 2 })).toMatchObject([{ to: "New York" }]);
+  });
   it("is quick with thousands of different names", () => {
     const names = new Map(Array.from({ length: 4000 }, (_, index) => [`${String.fromCharCode(97 + (index % 26))}${(index * 7919).toString(36)} street${index % 7}`, 1]));
     const start = performance.now();

@@ -136,11 +136,10 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
         <p className="effect" role="status" data-nothing={!ready || nothing || undefined} data-old={(ready && !effect) || undefined} data-user-content="">
           {text}
         </p>
-        {narrows ? (
-          <label className="check">
-            <input type="checkbox" checked={desk.touched} disabled={!ready || !effect?.changed} onChange={(event) => desk.setTouched(event.target.checked)} />
-            <span>{step.kind === "filter" || step.kind === "doubles" ? "Show only the rows that go" : "Show only the rows that change"}</span>
-          </label>
+        {narrows && ready && !nothing ? (
+          <button type="button" className="text-button" onClick={() => desk.setTouched(!desk.touched)}>
+            {desk.touched ? "Show all rows" : step.kind === "filter" ? "Show the rows that go" : "Show them"}
+          </button>
         ) : null}
         <div className="button-row">
           <button type="submit" className="btn btn-main" disabled={!ready || (nothing && !change)} data-user-content="">

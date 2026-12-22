@@ -4,6 +4,7 @@ import { Creases, Ring, Spaced } from "@/components/marks";
 import { isBlank } from "@/engine/table";
 import { vars } from "@/lib/vars";
 import type { ShownColumn, ShownRow, Stain } from "@/machine/types";
+import { stainName } from "./finding-words";
 
 /** A column that is on screen. */
 export type Across = { id: string; place: number; width: number; numeric: boolean; crumpled: boolean; state: ShownColumn["state"] };
@@ -39,6 +40,7 @@ function Cell({ name, across: { place, width, numeric, crumpled, state }, text, 
       data-lit={lit || undefined}
       data-changed={was !== undefined || undefined}
       data-state={state}
+      title={stain && stainName(stain)}
       style={{ width, marginInlineStart: lead || undefined, ...vars({ "--c": place }) }}
     >
       {crumpled && !isBlank(text) ? <Creases net={place} row={row} /> : null}
@@ -76,6 +78,8 @@ type LineProps = {
   wave: number;
   /** How far down the screen it is. The light runs from top to bottom. */
   delay: number;
+  /** Only so that the row is drawn anew in another language. */
+  language: string;
 };
 export const GridLine = memo(function GridLine({ name, row, index, across, lead, from, to, search, fresh, wave, delay }: LineProps) {
   return (

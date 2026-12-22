@@ -63,6 +63,13 @@ describe("the machine", () => {
     expect(shown.list[0]).toMatchObject({ cells: ["Ada"], was: { 0: "ada" } });
     expect(shown.outcomes).toHaveLength(2);
   });
+  it("remembers what the file says in every cell", async () => {
+    const { show, machine } = await start("Name,Town\n ada ,leeds\n,\nbo,york\n");
+    const shown = await show({ steps: [spaces, step("b", { kind: "blankRows" }), upper, step("s", { kind: "split", column: "c1", by: "e", at: "first", names: ["A", "B"], keep: true })] });
+    expect(shown.list.map(({ id }) => id)).toEqual([0, 2]);
+    const [name, town, fresh] = shown.columns.map(({ id }) => id);
+    expect(machine.origin({ rows: [2, 0], columns: [name, town, fresh] })).toEqual([["bo", "york", null], [" ada ", "leeds", null]]);
+  });
   it("lists dates that can be read in two ways", async () => {
     const { show } = await start("Day\n03/04/2026\n2026-05-01\n03/04/2026\nsoon\n");
     const shown = await show({ trial: { step: step("d", { kind: "dates", columns: ["c0"], order: "auto", format: "dmy.", language: "en", keepTime: true }), at: 0 } });

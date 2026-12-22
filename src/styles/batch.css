@@ -37,7 +37,7 @@
   z-index: 2;
   padding: 30px 24px 26px;
   background: var(--linen);
-  border: 1.5px solid var(--line-strong);
+  box-shadow: 10px 12px 0 var(--sky-2);
 }
 .batch-label::before {
   content: "";
@@ -239,10 +239,10 @@ body:has(.batch-out) .k-toasts {
     display: none;
   }
   .hanging .small-cloth table {
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .hanging .small-cloth :is(th, td) {
-    padding-inline-start: 8px;
+    padding-inline: 7px 0;
   }
   .hanging h3 {
     padding: 0;

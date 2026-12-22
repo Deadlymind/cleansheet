@@ -89,6 +89,8 @@ export type Calls = {
   show: { in: Ask; out: Shown | null };
   rows: { in: { version: number; from: number; to: number }; out: readonly ShownRow[] | null };
   ids: { in: { from: number; to: number }; out: readonly number[] };
+  /** The texts of the opened file for rows and columns named by their ids. Null for a column that is not in it. */
+  origin: { in: { rows: readonly number[]; columns: readonly string[] }; out: readonly (readonly (string | null)[])[] };
   /** `at` asks for the table before the step with this place in the list. Null is the table after all of them. */
   values: { in: { column: string; search: string; at: number | null }; out: { values: readonly (readonly [value: string, count: number])[]; all: number } };
   similar: { in: { column: string; at: number | null }; out: readonly Group[] };

@@ -1,6 +1,6 @@
 // The home page: the wash on the line, the stain guide, the folded column and the five files.
 import { expect, test } from "@playwright/test";
-import { settle, shoot, sizes, watch } from "./site";
+import { overflow, settle, shoot, sizes, watch } from "./site";
 
 test("washes the hanging table with the keyboard alone", async ({ page }) => {
   const problems = watch(page);
@@ -104,6 +104,20 @@ test("folds a column open, before and after the wash", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Phone" })).toBeFocused();
   await expect(panel).toContainText("+12125550143");
   expect(problems).toEqual([]);
+});
+
+test("shows the way when a page does not exist", async ({ page }) => {
+  for (const [theme, size] of [["light", sizes.desktop], ["dark", sizes.phone]] as const) {
+    await page.setViewportSize(size);
+    const answer = await page.goto(`/no-such-page/?theme=${theme}`);
+    expect(answer?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This sheet blew off the line");
+    await settle(page, 1500);
+    await shoot(page, `lost-${theme}`);
+    expect(await overflow(page)).toEqual([]);
+  }
+  await page.getByRole("link", { name: "Open the editor" }).click();
+  await expect(page).toHaveURL(/\/editor\/$/);
 });
 
 test("washes five files with one programme", async ({ page }) => {

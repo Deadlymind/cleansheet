@@ -1,14 +1,14 @@
 "use client";
 import { ClipboardCopy, Download } from "lucide-react";
 import type { ExportOptions, FileKind } from "@/engine/export";
-import { typeFor } from "@/engine/export";
+import { endingFor, typeFor } from "@/engine/export";
 import { t } from "@/i18n";
 import { SendMenu } from "@/kit";
 import { amount } from "@/lib/figures";
 import { useLocale } from "@/use-locale";
 import { PanelHead } from "./panel";
 import { separatorName } from "./reading-panel";
-import { Check, Choice, Radios, TextLine } from "./tools/fields";
+import { Check, Choice, Segments, TextLine } from "./tools/fields";
 import type { Desk } from "./use-desk";
 
 /** The clean file: its name, its format, and what became of the old one. */
@@ -26,8 +26,11 @@ export function ExportPanel({ desk }: { desk: Desk }) {
     ? [
         { name: t("Rows"), before: shown.opened.rows, after: shown.size.rows },
         { name: t("Columns"), before: shown.opened.columns.length, after: shown.size.columns },
+        { name: t("Cells changed"), after: changed },
+        { name: t("Steps"), after: done },
       ]
     : [];
+  const ending = endingFor(options);
   return (
     <form
       className="side-form"
@@ -39,34 +42,17 @@ export function ExportPanel({ desk }: { desk: Desk }) {
     >
       <PanelHead desk={desk} title={t("Download")} icon={<Download size={26} aria-hidden="true" />} />
       <div className="side-body">
-        <table className="receipt" data-user-content="">
-          <thead>
-            <tr>
-              <td />
-              <th scope="col">{t("Before")}</th>
-              <th scope="col">{t("After")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {facts.map(({ name, before, after }) => (
-              <tr key={name} data-changed={before !== after || undefined}>
-                <th scope="row">{name}</th>
-                <td>{amount(before)}</td>
-                <td>{amount(after)}</td>
-              </tr>
-            ))}
-            <tr>
-              <th scope="row">{t("Cells changed")}</th>
-              <td colSpan={2}>{amount(changed)}</td>
-            </tr>
-            <tr>
-              <th scope="row">{t("Steps")}</th>
-              <td colSpan={2}>{amount(done)}</td>
-            </tr>
-          </tbody>
-        </table>
-        <TextLine label="File name" value={desk.title} onChange={file.setTitle} />
-        <Radios<FileKind>
+        <dl className="facts" data-user-content="">
+          {facts.map(({ name, before, after }) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>
+                {amount(after)} {before === undefined || before === after ? null : <small>{t("was {count}", { count: amount(before) })}</small>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <Segments<FileKind>
           legend="Format"
           value={options.kind}
           onChange={(kind) => set({ kind })}
@@ -76,6 +62,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
             { value: "json", label: "JSON", note: t("For developers") },
           ]}
         />
+        <TextLine label="File name" value={desk.title} onChange={file.setTitle} ending={`.${ending}`} />
         {options.kind === "csv" ? (
           <>
             <Choice<ExportOptions["separator"]> label="Delimiter" value={options.separator} options={([",", ";", "\t", "|"] as const).map((sign) => ({ value: sign, label: separatorName(sign) }))} onChange={(separator) => set({ separator })} />
@@ -104,7 +91,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
       <div className="side-foot">
         <button type="submit" className="btn btn-main" disabled={!shown || desk.making} data-user-content="">
           <Download size={19} aria-hidden="true" />
-          {desk.making ? t("Making the file…") : t("Download {name}", { name: desk.cleanName })}
+          {desk.making ? t("Making the file…") : t("Download {format}", { format: ending.toUpperCase() })}
         </button>
         <p className="side-note">The file is created on your device; nothing is uploaded.</p>
       </div>

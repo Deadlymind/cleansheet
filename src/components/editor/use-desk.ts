@@ -227,6 +227,22 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     const ids = await idsOf(area.top, area.bottom + 1);
     editCells(ids.flatMap((row) => shown.columns.slice(area.left, area.right + 1).map((column) => ({ row, column: column.id, value }))));
   };
+  /** Gives the selected cells the texts again that they have in the file. */
+  const putBack = async (area: Box | null = box) => {
+    if (!area || !shown || !mayEdit()) return;
+    if (cellsIn(area) > byHand) return void tooMany();
+    const places = shown.columns.slice(area.left, area.right + 1);
+    const rows = await idsOf(area.top, area.bottom + 1);
+    const texts = await source.machine.call("origin", { rows, columns: places.map(({ id }) => id) });
+    const cells = rows.flatMap((row, down) =>
+      places.flatMap(({ id }, across) => {
+        const value = texts[down][across];
+        return value === null || value === source.row(area.top + down)?.cells[area.left + across] ? [] : [{ row, column: id, value }];
+      }),
+    );
+    if (cells.length) editCells(cells);
+    else toast.info(t("These cells say what the file says."), { id: "nothing" });
+  };
   const deleteRows = async (area: Box | null = box) => {
     if (!area || !mayEdit()) return;
     const drop = await idsOf(area.top, area.bottom + 1);
@@ -403,6 +419,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
       if (mayEdit()) editCells(cells);
     },
     fillCells: (value: string, area?: Box) => void fillCells(value, area),
+    putBack: (area?: Box) => void putBack(area),
     deleteRows: (area?: Box) => void deleteRows(area),
     deleteSelected,
     dropColumns,

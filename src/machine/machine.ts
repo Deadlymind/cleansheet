@@ -254,6 +254,13 @@ export class Machine {
     return rows;
   }
 
+  origin({ rows, columns }: Calls["origin"]["in"]): Calls["origin"]["out"] {
+    const table = this.line?.first.table;
+    const cells = columns.map((id) => table?.cells[placeOf(table, id)]);
+    // Rows of a file that was just read are numbered without a gap, so a row is where its number says.
+    return rows.map((row) => cells.map((column) => column?.[row] ?? null));
+  }
+
   /** The rows of the current view, or null when it has changed in the meantime. */
   rows({ version, from, to }: Calls["rows"]["in"]): readonly ShownRow[] | null {
     const view = this.view;

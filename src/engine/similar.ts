@@ -61,6 +61,30 @@ export function distance(a: string, b: string, limit: number): number {
 /** Longer words may differ in more letters. Short ones are too often really different. */
 const allowed = (length: number): number => (length < 5 ? 0 : length < 9 ? 1 : 2);
 
+/** What is known about the spellings with one key while they are compared with the others. */
+type Entry = { words: readonly string[]; letters: string; digits: string; mask: number; count: number; spellings: Spelling[] };
+
+/**
+ * Whether one of the two is likely to be the other with a slip of the pen. Lou Marlowe and Bo Marlowe have
+ * most of their letters in common and are two people, so texts of several words are compared word by word.
+ */
+function isSlip(a: Entry, b: Entry): boolean {
+  const limit = allowed(Math.min(a.letters.length, b.letters.length));
+  // Items that only differ in a number, such as Room 1 and Room 2, are different things.
+  if (!limit || a.digits !== b.digits || bitsIn(a.mask ^ b.mask) > 2 * limit || distance(a.letters, b.letters, limit) > limit) return false;
+  if (a.words.length !== b.words.length || a.words.length === 1) return true;
+  const others = b.words.filter((word) => !a.words.includes(word));
+  return a.words
+    .filter((word) => !b.words.includes(word))
+    .every((word, index) => {
+      const other = others[index];
+      const own = allowed(Math.min(word.length, other.length));
+      if (own) return distance(word, other, own) <= own;
+      // In a short word one letter makes another word. It counts as a slip when it is rare beside the other.
+      return distance(word, other, 1) === 1 && Math.max(a.count, b.count) >= 4 * Math.min(a.count, b.count);
+    });
+}
+
 /** How much care went into a spelling: capitals where they belong, no stray signs. */
 function care(value: string): number {
   let points = 0;
@@ -108,30 +132,27 @@ export function similarGroups(counts: ReadonlyMap<string, number>, close = true)
     else byKey.set(key, [{ value, count, sure: true }]);
   }
   const groups: Group[] = [];
-  const open: { key: string; letters: string; digits: string; mask: number; spellings: Spelling[] }[] = [];
+  const open: (Entry & { key: string })[] = [];
   for (const [key, spellings] of byKey) {
     const letters = key.replace(/ /g, "");
     // Two addresses that differ in one letter belong to two people.
-    if (close && /\p{L}{3}/u.test(key) && !/@|:\/\//.test(spellings[0].value)) open.push({ key, letters, digits: key.replace(/\D/g, ""), mask: lettersIn(letters), spellings });
+    if (close && /\p{L}{3}/u.test(key) && !/@|:\/\//.test(spellings[0].value)) open.push({ key, words: key.split(" "), letters, digits: key.replace(/\D/g, ""), mask: lettersIn(letters), count: total(spellings), spellings });
     else if (spellings.length > 1) groups.push({ to: best(spellings), spellings: spellings.sort(byCount) });
   }
-  open.sort((a, b) => total(b.spellings) - total(a.spellings) || a.key.localeCompare(b.key));
+  open.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
   const joined = new Uint8Array(open.length);
   for (let i = 0; i < open.length; i += 1) {
     if (joined[i]) continue;
-    const { letters, digits, mask, spellings } = open[i];
-    const members = [...spellings];
+    const members = [...open[i].spellings];
     if (open.length <= compareLimit) {
       for (let j = i + 1; j < open.length; j += 1) {
         if (joined[j]) continue;
-        const other = open[j];
-        const limit = allowed(Math.min(letters.length, other.letters.length));
+        const { letters, spellings } = open[j];
         // "New York" and "Newyork" have the same letters. That is as sure as the same key.
-        const same = letters === other.letters;
-        // Items that only differ in a number, such as Room 1 and Room 2, are different things.
-        if (!same && (!limit || digits !== other.digits || bitsIn(mask ^ other.mask) > 2 * limit || distance(letters, other.letters, limit) > limit)) continue;
+        const same = open[i].letters === letters;
+        if (!same && !isSlip(open[i], open[j])) continue;
         joined[j] = 1;
-        members.push(...(same ? other.spellings : other.spellings.map((spelling) => ({ ...spelling, sure: false }))));
+        members.push(...(same ? spellings : spellings.map((spelling) => ({ ...spelling, sure: false }))));
       }
     }
     if (members.length > 1) groups.push({ to: best(members), spellings: members.sort(byCount) });

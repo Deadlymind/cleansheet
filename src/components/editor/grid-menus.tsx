@@ -1,5 +1,5 @@
 /** The menus that open in the table: for a column, for cells and for rows. */
-import { ArrowDownAZ, ArrowLeftToLine, ArrowRightToLine, ArrowUpZA, ChartColumn, Copy, Eraser, MoveHorizontal, Pencil, Scissors, TextCursorInput, Trash2 } from "lucide-react";
+import { ArrowDownAZ, ArrowLeftToLine, ArrowRightToLine, ArrowUpZA, ChartColumn, Copy, Eraser, History, MoveHorizontal, Pencil, Scissors, TextCursorInput, Trash2 } from "lucide-react";
 import { stepLooks } from "@/components/steps/words";
 import { CareSymbol } from "@/components/symbols";
 import type { ColumnKind } from "@/engine/profile";
@@ -60,6 +60,7 @@ export function cellMenu(desk: Desk, box: Box, spot: Spot, edit: () => void): It
     { id: "copy", title: t("Copy"), icon: icon(Copy), run: desk.copyCells },
     { id: "cut", title: t("Cut"), icon: icon(Scissors), run: desk.cutCells },
     { id: "clear", title: t("Clear"), icon: icon(Eraser), run: () => desk.fillCells("", box) },
+    ...(desk.steps.length ? [{ id: "origin", title: t("Put back what the file says"), icon: icon(History), run: () => desk.putBack(box) }] : []),
     ...(many
       ? []
       : [

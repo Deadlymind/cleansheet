@@ -42,8 +42,10 @@ const byNumber: readonly FilterTest[] = ["greaterThan", "lessThan"];
 export function FilterForm({ desk, job, set }: FormProps<"filter">) {
   return (
     <>
-      <ColumnChoice label="Column" columns={desk.columns} value={job.column} onChange={(column) => set({ ...job, column, values: [] })} />
-      <Choice label="Condition" value={job.test} options={(Object.keys(testNames) as FilterTest[]).map((test) => ({ value: test, label: t(testNames[test]) }))} onChange={(test) => set({ ...job, test })} />
+      <div className="form-pairs">
+        <ColumnChoice label="Column" columns={desk.columns} value={job.column} onChange={(column) => set({ ...job, column, values: [] })} />
+        <Choice label="Condition" value={job.test} options={(Object.keys(testNames) as FilterTest[]).map((test) => ({ value: test, label: t(testNames[test]) }))} onChange={(test) => set({ ...job, test })} />
+      </div>
       {job.test === "inList" ? (
         <ValueTicks key={job.column} desk={desk} job={job} set={set} />
       ) : withoutValue.includes(job.test) ? null : (

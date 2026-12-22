@@ -1,11 +1,14 @@
 "use client";
 import { Check, CloudOff } from "lucide-react";
+import { Spaced } from "@/components/marks";
 import { readNumber, toNumber } from "@/engine/numbers";
 import { t } from "@/i18n";
 import { amount, counted } from "@/lib/figures";
 import { useLocale } from "@/use-locale";
+import { crumpling, findingLooks, stainName } from "./finding-words";
 import { separatorName, shortEncoding } from "./reading-panel";
 import { cellsIn } from "./selection";
+import { useAnswer } from "./use-answer";
 import type { Desk } from "./use-desk";
 
 /** The numbers among the selected cells, as long as there are only a few and all of them are on screen. */
@@ -26,6 +29,27 @@ function sumOf({ box, source }: Desk): number | null {
   return count > 1 ? sum : null;
 }
 
+/** What is wrong with the active cell, or nothing. */
+function troubleIn({ selection: { active }, shown, source, report, trial }: Desk): string | null {
+  const row = active.row < 0 ? undefined : source.row(active.row);
+  const id = shown?.columns[active.column]?.id;
+  const stain = row?.stains?.[active.column];
+  if (stain) return stainName(stain);
+  if (row?.state === "double") return t("The same as a row above");
+  const crease = trial || !row?.cells[active.column] ? undefined : report?.findings.find(({ kind, column }) => column === id && crumpling.has(kind));
+  return crease ? t(findingLooks[crease.kind].name) : null;
+}
+
+/** The text that the file has for the active cell, when the steps have made something else of it. */
+function useOrigin({ selection: { active }, shown, source, seen }: Desk): string | null {
+  const row = active.row < 0 ? undefined : source.row(active.row);
+  const column = shown?.columns[active.column]?.id;
+  const { value, fresh } = useAnswer(JSON.stringify([seen.file, seen.ask?.sheet, seen.ask?.reading, row?.id, column]), async () =>
+    row && column !== undefined ? (await source.machine.call("origin", { rows: [row.id], columns: [column] }))[0][0] : null,
+  );
+  return fresh && value !== null && value !== row?.cells[active.column] ? value : null;
+}
+
 /** The lower edge: how much there is, what is selected, and whether it is safe. */
 export function StatusBar({ desk }: { desk: Desk }) {
   useLocale();
@@ -38,6 +62,8 @@ export function StatusBar({ desk }: { desk: Desk }) {
   const rows = box ? box.bottom - box.top + 1 : 0;
   const columns = box ? box.right - box.left + 1 : 0;
   const sum = cells > 1 ? sumOf(desk) : null;
+  const trouble = troubleIn(desk);
+  const origin = useOrigin(desk);
   return (
     <footer className="status" data-user-content="">
       <p className="status-size">
@@ -67,7 +93,15 @@ export function StatusBar({ desk }: { desk: Desk }) {
         ) : here ? (
           <>
             <strong dir="auto">{here.name}</strong>
-            <span dir="auto">{text}</span>
+            <span className="status-text" dir="auto">
+              <Spaced text={text.slice(0, 400)} />
+            </span>
+            {trouble ? <span className="status-trouble">{trouble}</span> : null}
+            {origin === null ? null : (
+              <span className="status-origin">
+                <Spaced text={t("In the file: {text}", { text: origin.trim() ? origin.slice(0, 400) : t("(empty)") })} />
+              </span>
+            )}
           </>
         ) : null}
       </div>

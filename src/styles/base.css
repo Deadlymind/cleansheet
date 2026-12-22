@@ -342,6 +342,7 @@ svg {
 }
 select.field {
   appearance: none;
+  text-overflow: ellipsis;
   padding-inline-end: 38px;
   background: var(--linen) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235a7d9b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 14px center;
 }

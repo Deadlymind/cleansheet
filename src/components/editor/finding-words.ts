@@ -2,8 +2,9 @@
 import type { SymbolName } from "@/components/symbols";
 import { countText } from "@/components/steps/words";
 import type { Finding, FindingKind } from "@/engine/findings";
-import type { ToolKind } from "./tools/start-job";
+import type { Stain } from "@/machine/types";
 import { locale, plural, t } from "@/i18n";
+import type { ToolKind } from "./tools/start-job";
 
 /** The names are English texts; `t()` or the page translates them. */
 export const findingLooks: Record<FindingKind, { name: string; symbol: SymbolName }> = {
@@ -24,6 +25,29 @@ export const findingLooks: Record<FindingKind, { name: string; symbol: SymbolNam
   strays: { name: "Cells that do not fit", symbol: "unknown" },
   lost: { name: "Lost letters", symbol: "letters" },
 };
+
+/** Findings about how a column is written. Its cells are shown crumpled. */
+export const crumpling: ReadonlySet<FindingKind> = new Set(["phones", "dates", "numbers"]);
+
+/** Why there is a ring around a cell. */
+export function stainName(stain: Stain): string {
+  switch (stain) {
+    case "spaces":
+      return t("Stray spaces");
+    case "letters":
+      return t("Garbled letters");
+    case "spelling":
+      return t("Odd spelling");
+    case "lost":
+      return t("Lost letters");
+    case "stray":
+      return t("Does not fit in this column");
+    case "doubtful":
+      return t("Can be read in two ways");
+    case "unread":
+      return t("Cannot be read");
+  }
+}
 
 const listed = (texts: readonly string[]): string => new Intl.ListFormat(locale(), { type: "unit" }).format(texts);
 
