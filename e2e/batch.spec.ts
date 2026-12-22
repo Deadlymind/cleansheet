@@ -55,6 +55,7 @@ test("puts own files into one table and keeps them on the line", async ({ page }
   await page.getByRole("button", { name: "Clear the line" }).click();
   await expect(page.getByText("The line is empty.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add your files" })).toBeFocused();
+  await settle(page, 500);
   await shoot(page, "batch-empty");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("2 rows in, 1 out")).toBeVisible({ timeout: 20_000 });

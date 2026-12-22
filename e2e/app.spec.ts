@@ -398,7 +398,7 @@ test("filters by day, and writes down everything it has changed", async ({ page 
   await shoot(page, "app-filter-date");
   await apply(page, "Filter rows");
   await expect(size(page)).toContainText("2 rows");
-  await expect(steps(page).getByText("Keep if Seen is on or after March 10, 2026")).toBeVisible();
+  await expect(steps(page).getByText("Keep if Seen is on or after 10 March 2026")).toBeVisible();
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const { name, bytes } = await saved(page, () => label(page).getByRole("button", { name: "Save a list of all changes" }).click());
   expect(name).toBe("visits-changes.csv");

@@ -374,6 +374,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   const copyTable = async () => {
     if (!shown) return;
     const text = await source.machine.call("copy", { from: 0, to: shown.rows, columns: shown.columns.map(({ id }) => id), headings: true });
+    copied.current = evened(text);
     await copy(text, t("Copied the table. Paste it into a spreadsheet."));
   };
 
