@@ -103,7 +103,7 @@
 .batch-files {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 252px), 1fr));
-  gap: 42px 34px;
+  gap: 42px 30px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -148,9 +148,13 @@
 }
 .hanging-facts {
   margin-top: 3px;
+  padding-inline-end: 84px;
   color: var(--ink-2);
   font-size: 15.5px;
   line-height: 1.42;
+}
+.hanging[data-state="failed"] .hanging-facts {
+  padding-inline-end: 48px;
 }
 .hanging-fault {
   color: var(--red-ink);
@@ -313,13 +317,14 @@ body:has(.batch-out) .k-toasts {
   .hanging .small-cloth :is(th, td):nth-child(3) {
     display: none;
   }
-  .hanging .small-cloth table {
+  .hanging .small-cloth[data-columns] table {
     font-size: 12.5px;
   }
   .hanging .small-cloth :is(th, td) {
     padding-inline: 7px 0;
   }
-  .hanging h3 {
+  .hanging h3,
+  .hanging[data-state] .hanging-facts {
     padding: 0;
   }
   .hanging-buttons {

@@ -143,6 +143,8 @@ test("keeps the work of two tabs apart", async ({ page, context }) => {
   await second.goto("/editor/");
   await expect(name(second)).toHaveText("pets.csv", { timeout: 20_000 });
   await looked(second);
+  // What happens in the first second counts as the app's own doing.
+  await second.waitForTimeout(1200);
   await second.locator('input[type="file"]').first().setInputFiles(file("towns.csv", "Town,People\nHove,90\n"));
   await expect(name(second)).toHaveText("towns.csv", { timeout: 20_000 });
   await looked(second);

@@ -680,6 +680,10 @@
   .status {
     padding-inline: 14px 8px;
   }
+  /* Room for a name with its ending */
+  .bar-name {
+    font-size: 1.0625rem;
+  }
   .dock button {
     gap: 6px;
     padding: 0 3px;
