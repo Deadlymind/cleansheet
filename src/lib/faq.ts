@@ -1,74 +1,42 @@
-import type { SymbolName } from "@/components/symbols";
-
-export type Question = { q: string; a: string; symbol: SymbolName; off?: boolean };
-
-export const faqs: readonly Question[] = [
+export const faqs: { q: string; a: string }[] = [
   {
     q: "Is CleanSheet really free?",
     a: "Yes. CleanSheet is free to use with no account, no trial and no limits on the number of files. There are no paid tiers and no ads.",
-    symbol: "account",
-    off: true,
   },
   {
     q: "Are my files uploaded to a server?",
-    a: "No. Your file is read and processed inside your browser. Nothing is sent to a server or shared with anyone. You can disconnect from the internet after the page has loaded and keep working.",
-    symbol: "cloud",
-    off: true,
-  },
-  {
-    q: "Is my work still there when I come back?",
-    a: "Yes. The table and your steps are kept in this browser, and so is the table you worked on before it. They stay until you open other files or clear them on the privacy page. Nobody else can see them.",
-    symbol: "spaces",
+    a: "No. Your file is read and processed entirely inside your browser using JavaScript. Nothing is sent to a server, stored in a database or shared with third parties. You can even disconnect from the internet after the page loads and keep working.",
   },
   {
     q: "Which file formats are supported?",
-    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format, or paste the cells you have copied in a spreadsheet. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
-    symbol: "columns",
+    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format. You can export to CSV, TSV or Excel .xlsx.",
   },
   {
     q: "How large can my file be?",
     a: "Files up to 100 MB are accepted. Because everything runs on your device, the practical limit depends on your computer's memory. Files with a few hundred thousand rows usually work smoothly in a modern browser.",
-    symbol: "sort",
-  },
-  {
-    q: "Can I clean many files at once?",
-    a: "Yes. Save your steps as a programme, open Many files and drop the tables in. Each one gets the same steps, and so does every worksheet of a workbook. You download them one by one, as a ZIP or as one table.",
-    symbol: "join",
   },
   {
     q: "Will leading zeros in phone numbers, ZIP codes and IDs be kept?",
     a: "Yes. CleanSheet treats every value as text, so 00042 stays 00042 and 07911 123456 keeps its leading zero. Excel exports keep these values as text, and Excel number formats such as 00000 are respected when reading workbooks.",
-    symbol: "numbers",
   },
   {
     q: "How does phone number cleaning work?",
-    a: "Every number gets the same shape: the international one, like +12125550119, or plain digits without the country codes you list. Numbers that do not name their country follow the rest of the column. What cannot be a phone number stays as it is.",
-    symbol: "phones",
+    a: "Phone cleaning strips spaces, dashes, dots and brackets, optionally drops extensions, and removes the country codes you list (for example +1 or +44), whether they are written with a plus sign, as 00, or—if you choose—without either when the length matches. You can add a trunk 0 after removing a code, and numbers from other countries keep their + prefix.",
   },
   {
     q: "Can I undo a change?",
-    a: "Yes. Undo and Redo (Ctrl+Z / Ctrl+Y) go back and forth through your last 100 changes. Every step also has its own switch: turn it off and the table looks as if it had never run.",
-    symbol: "hand",
-  },
-  {
-    q: "Can I see afterwards what was changed?",
-    a: "Yes. Click on a cell, and the line below the table says what the file had in it. Under Download you can also save a list of all changes: every cell with its old and new text, and every row that went.",
-    symbol: "lookup",
+    a: "The history panel keeps up to 100 recent changes. Use Undo and Redo (Ctrl+Z / Ctrl+Y), go back to a saved step or restore the original data.",
   },
   {
     q: "How do I choose a worksheet in an Excel file?",
-    a: "When a workbook has more than one worksheet, a sheet selector appears next to the file name at the top of the editor. Every sheet keeps its own steps.",
-    symbol: "blankColumns",
+    a: "When a workbook has more than one worksheet, a sheet selector appears next to the file name at the top of the editor. Pick a sheet to load it.",
   },
   {
     q: "How are duplicates detected?",
-    a: "By default a row is a duplicate when every cell matches an earlier row. You can compare only selected columns (for example just Email) and choose to ignore letter case and extra spaces. You decide which one stays: the first, the last or the one with the most filled cells.",
-    symbol: "doubles",
+    a: "By default a row is a duplicate when every cell matches an earlier row. You can compare only selected columns (for example just Email) and choose to ignore letter case and extra spaces. The first occurrence is always kept.",
   },
   {
     q: "Does CleanSheet change my original file?",
     a: "Never. Your original file is not modified. Cleaning happens on a copy in memory, and you download the result as a new file when you export.",
-    symbol: "letters",
-    off: true,
   },
 ];
