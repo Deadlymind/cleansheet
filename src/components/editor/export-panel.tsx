@@ -1,7 +1,7 @@
 "use client";
-import { ClipboardCopy, Download } from "lucide-react";
-import type { ExportOptions, FileKind } from "@/engine/export";
-import { endingFor, typeFor } from "@/engine/export";
+import { ClipboardCopy, Download, ListChecks } from "lucide-react";
+import { tooLargeText } from "@/components/faults";
+import { endingFor, type ExportOptions, type FileKind, fitsBook, typeFor } from "@/engine/export";
 import { t } from "@/i18n";
 import { SendMenu } from "@/kit";
 import { amount } from "@/lib/figures";
@@ -29,6 +29,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
       ]
     : [];
   const ending = endingFor(options);
+  const tooLarge = options.kind === "xlsx" && shown !== null && !fitsBook(shown.size.rows, shown.size.columns);
   return (
     <form
       className="side-form"
@@ -50,6 +51,15 @@ export function ExportPanel({ desk }: { desk: Desk }) {
             </div>
           ))}
         </dl>
+        {steps.length ? (
+          <div className="export-list">
+            <button type="button" className="text-button" onClick={desk.saveChanges} disabled={!shown || desk.making}>
+              <ListChecks size={18} aria-hidden="true" />
+              Save a list of all changes
+            </button>
+            <p className="side-note">Every cell with its old and new text, and every row that went.</p>
+          </div>
+        ) : null}
         <Segments<FileKind>
           legend="Format"
           value={options.kind}
@@ -79,7 +89,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
           </Check>
         ) : null}
         <div className="button-row">
-          <SendMenu like={{ name: desk.cleanName, type: typeFor(options.kind) }} make={desk.makeFile} className="btn" disabled={!shown} />
+          <SendMenu like={{ name: desk.cleanName, type: typeFor(options.kind) }} make={desk.makeFile} className="btn" disabled={!shown || tooLarge} />
           <button type="button" className="btn" onClick={desk.copyTable} disabled={!shown}>
             <ClipboardCopy size={18} aria-hidden="true" />
             Copy the table
@@ -87,7 +97,8 @@ export function ExportPanel({ desk }: { desk: Desk }) {
         </div>
       </div>
       <div className="side-foot">
-        <button type="submit" className="btn btn-main" disabled={!shown || desk.making} data-user-content="">
+        {tooLarge ? <p className="form-fault">{tooLargeText}</p> : null}
+        <button type="submit" className="btn btn-main" disabled={!shown || desk.making || tooLarge} data-user-content="">
           <Download size={19} aria-hidden="true" />
           {desk.making ? t("Making the file…") : t("Download {format}", { format: ending.toUpperCase() })}
         </button>

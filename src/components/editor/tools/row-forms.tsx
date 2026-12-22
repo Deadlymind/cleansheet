@@ -10,6 +10,8 @@ import { stageKey, useAnswer } from "../use-answer";
 import { Shown } from "./cell-forms";
 import { Check, Choice, ColumnChoice, ColumnPicks, Radios, TextLine } from "./fields";
 import type { FormProps } from "./form-props";
+import { Left, twoDays } from "./left-alone";
+import { byDay, withoutValue } from "./start-job";
 
 export function DoublesForm({ desk, job, set }: FormProps<"doubles">) {
   return (
@@ -37,21 +39,31 @@ export function DoublesForm({ desk, job, set }: FormProps<"doubles">) {
   );
 }
 
-const withoutValue: readonly FilterTest[] = ["isEmpty", "isNotEmpty"];
 const byNumber: readonly FilterTest[] = ["greaterThan", "lessThan"];
 export function FilterForm({ desk, job, set }: FormProps<"filter">) {
+  const days = byDay.includes(job.test);
+  /** A number stays when a text is compared, but a day is written in its own way. */
+  const change = (test: FilterTest) => set({ ...job, test, value: byDay.includes(test) === days ? job.value : "" });
   return (
     <>
       <div className="form-pairs">
         <ColumnChoice label="Column" columns={desk.columns} value={job.column} onChange={(column) => set({ ...job, column, values: [] })} />
-        <Choice label="Condition" value={job.test} options={(Object.keys(testNames) as FilterTest[]).map((test) => ({ value: test, label: t(testNames[test]) }))} onChange={(test) => set({ ...job, test })} />
+        <Choice label="Condition" value={job.test} options={(Object.keys(testNames) as FilterTest[]).map((test) => ({ value: test, label: t(testNames[test]) }))} onChange={change} />
       </div>
       {job.test === "inList" ? (
         <ValueTicks key={job.column} desk={desk} job={job} set={set} />
       ) : withoutValue.includes(job.test) ? null : (
-        <TextLine label="Value to compare" value={job.value} onChange={(value) => set({ ...job, value })} inputMode={byNumber.includes(job.test) ? "numeric" : undefined} />
+        <TextLine label={days ? "Date" : "Value to compare"} value={job.value} onChange={(value) => set({ ...job, value })} inputMode={byNumber.includes(job.test) ? "decimal" : undefined} day={days} />
       )}
-      {job.test === "inList" || withoutValue.includes(job.test) || byNumber.includes(job.test) ? null : (
+      {days ? (
+        <>
+          <Left title="These can be read in two ways, so their rows stay" doubts={desk.effect?.doubts} tone="ochre">
+            {twoDays}
+          </Left>
+          <Left title="Could not be read as a date" doubts={desk.effect?.unreadable} />
+        </>
+      ) : null}
+      {job.test === "inList" || days || withoutValue.includes(job.test) || byNumber.includes(job.test) ? null : (
         <Check checked={job.matchCase} onChange={(matchCase) => set({ ...job, matchCase })}>
           Match case
         </Check>

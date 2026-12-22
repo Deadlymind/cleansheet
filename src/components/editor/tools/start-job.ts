@@ -2,8 +2,9 @@
 import { fillerWords } from "@/engine/findings";
 import { numberDefaults } from "@/engine/numbers";
 import { phoneDefaults } from "@/engine/phones";
+import { readDate } from "@/engine/dates";
 import type { ColumnKind } from "@/engine/profile";
-import type { Job, JobOf, StepKind } from "@/engine/steps";
+import type { FilterTest, Job, JobOf, StepKind } from "@/engine/steps";
 import type { Column } from "@/engine/table";
 import type { Report } from "@/machine/types";
 
@@ -69,6 +70,11 @@ export function jobFor(kind: ToolKind, { columns, report, language }: Scene, col
   }
 }
 
+/** Conditions that compare with a day. */
+export const byDay: readonly FilterTest[] = ["notBefore", "before"];
+/** Conditions that need nothing to compare with. */
+export const withoutValue: readonly FilterTest[] = ["isEmpty", "isNotEmpty"];
+
 /** Whether there is enough to try it out. */
 export function isReady(job: Job): boolean {
   switch (job.kind) {
@@ -86,7 +92,8 @@ export function isReady(job: Job): boolean {
     case "replace":
       return job.columns.length > 0 && (job.find !== "" || (job.wholeCell && job.replace !== ""));
     case "filter":
-      return job.test === "inList" ? job.values.length > 0 : job.test === "isEmpty" || job.test === "isNotEmpty" || job.value !== "";
+      if (job.test === "inList") return job.values.length > 0;
+      return withoutValue.includes(job.test) || (byDay.includes(job.test) ? readDate(job.value) !== null : job.value !== "");
     case "split":
       return job.by !== "" && job.names.some((name) => name.trim() !== "");
     case "lookup":

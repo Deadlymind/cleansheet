@@ -19,6 +19,7 @@ export function useDeskCommands(desk: Desk, find: () => void): void {
     { id: "save", title: t("Download the clean file"), group: fileGroup, keys: "mod+s", run: desk.download, when: open, also: "export save csv xlsx excel" },
     { id: "export", title: t("Choose a format and download"), group: fileGroup, keys: "mod+shift+s", run: () => desk.show({ kind: "export" }), when: open, also: "export csv tsv xlsx json excel" },
     { id: "copy-table", title: t("Copy the table"), group: fileGroup, run: desk.copyTable, when: open, also: "clipboard" },
+    { id: "changes", title: t("Save a list of all changes"), group: fileGroup, run: desk.saveChanges, when: open && desk.steps.length > 0, also: "log report audit history" },
     { id: "last", title: t("Back to {name}", { name: file.last ?? "" }), group: fileGroup, run: file.goBack, when: file.last !== null },
     { id: "reading", title: t("How this file is read"), group: fileGroup, run: () => desk.show({ kind: "reading" }), also: "encoding separator delimiter headings" },
     { id: "restore", title: t("Restore original data"), group: fileGroup, run: desk.restore, when: desk.steps.length > 0 },

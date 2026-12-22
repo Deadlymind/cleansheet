@@ -18,6 +18,8 @@ describe("reading numbers", () => {
     ["$1,234.50", "1234.50"],
     ["-$5", "-5"],
     ["(1,234.50)", "-1234.50"],
+    ["($5.00)", "-5.00"],
+    ["$(1,234.50)", "-1234.50"],
     ["12,5", "12.5"],
     ["€ 12", "12"],
     ["12 EUR", "12"],
@@ -29,7 +31,7 @@ describe("reading numbers", () => {
   ])("reads %s as %s", (value, wanted) => {
     expect(write(value)).toBe(wanted);
   });
-  it.each(["00042", "1,23,4", "12 apples", "+442079460123", "1234567890123456", "1.2.3", "", "-", "A12", "12.13.2026", "1 2 3"])("leaves %s alone", (value) => {
+  it.each(["00042", "1,23,4", "12 apples", "+442079460123", "1234567890123456", "1.2.3", "", "-", "A12", "5 (3)", "Total (5)", "12.13.2026", "1 2 3"])("leaves %s alone", (value) => {
     expect(readNumber(value)).toBeNull();
   });
   it("does not guess what 1,234 means", () => {

@@ -2,7 +2,8 @@
  * The washing machine: it keeps the opened file and the table after every step, so that changing
  * a step only runs what comes after it. It knows nothing of workers and pages, and can be tested alone.
  */
-import { toClipboard, toFile } from "@/engine/export";
+import { type Done, listChanges } from "@/engine/changes";
+import { type Made, toClipboard, toFile, WriteError } from "@/engine/export";
 import { type ColumnReport, type Finding, type FindingKind, gather, inspectColumn, strayTest } from "@/engine/findings";
 import { hasLostLetters, mendLetters } from "@/engine/letters";
 import { type Profile, profileOf } from "@/engine/profile";
@@ -13,7 +14,7 @@ import { trimSpaces } from "@/engine/spaces";
 import { findDoubles, type Lookup, type Outcome, run, type Step } from "@/engine/steps";
 import { type Cells, cornerOf, countValues, isBlank, placeOf, type Table, uniqueNames } from "@/engine/table";
 import { type Entry, zip } from "@/engine/zip";
-import type { Ask, Call, Calls, Doubt, Fault, Report, Shown, ShownColumn, ShownRow, Slot, Stain, Summary, Washed } from "./types";
+import type { Ask, Call, Calls, Doubt, Fault, Report, SheetSteps, Shown, ShownColumn, ShownRow, Slot, Stain, Summary, Washed } from "./types";
 
 /** The table after a step, with the steps that were tried after it. */
 type Stage = { table: Table; outcome: Outcome | null; next: Map<string, Stage>; used: number };
@@ -35,7 +36,24 @@ type View = {
   table: Table | null;
 };
 
-export const faultOf = (error: unknown): Fault => (error instanceof ReadError ? { problem: error.problem, detail: error.detail } : { problem: "unexpected", detail: error instanceof Error ? error.message : String(error) });
+export function faultOf(error: unknown): Fault {
+  if (error instanceof ReadError) return { problem: error.problem, detail: error.detail };
+  if (error instanceof WriteError) return { problem: error.problem, detail: "" };
+  return { problem: "unexpected", detail: error instanceof Error ? error.message : String(error) };
+}
+
+/** The first of these worksheets that can be read. When none of them can, the reason for the first one is thrown. */
+async function firstOf<Value>(sheets: readonly string[], read: (sheet: string) => Promise<Value>): Promise<{ sheet: string; value: Value }> {
+  let fault: unknown;
+  for (const sheet of sheets) {
+    try {
+      return { sheet, value: await read(sheet) };
+    } catch (error) {
+      fault ??= error;
+    }
+  }
+  throw fault;
+}
 
 const summary = ({ unit, changed, doubtful, unread, missing, problem, learnt }: Outcome): Summary => ({ unit, changed, doubtful, unread, missing, problem, learnt });
 const spaceOptions = { repeated: true, breaks: false, invisible: true };
@@ -47,6 +65,8 @@ const passes = 3;
 
 export class Machine {
   private files = new Map<Slot, OpenFile>();
+  /** Counts the files that were asked for, so that a slow one does not take the place of the next. */
+  private turns = new Map<Slot, number>();
   private lookups = new Map<string, Lookup>();
   private looked = new WeakMap<Cells, Looked>();
   private view: View | null = null;
@@ -54,16 +74,19 @@ export class Machine {
   private table: Table | null = null;
   /** Where the steps on screen begin, to find the table before any one of them again. */
   private line: { first: Stage; steps: readonly Step[] } | null = null;
-  private version = 0;
   private spelled = new Map<string, ReadonlySet<string>>();
-  /** Clean tables of a batch, by the id the page gave them. */
-  private kept = new Map<string, { name: string; table: Table }>();
+  /** Clean tables of a batch, by the id the page gave them. The sheet is only named when its workbook has more than one. */
+  private kept = new Map<string, { name: string; sheet: string; table: Table }>();
+  /** The workbook that a batch is busy with. Its next worksheet comes right after this one. */
+  private book: { id: string; source: Source } | null = null;
 
   constructor(
     private readonly tell: (report: Report) => void = () => {},
     private readonly progress: (version: number, done: number) => void = () => {},
     /** Lets waiting messages in while a big table is looked at. */
     private readonly breathe: () => Promise<void> = async () => {},
+    /** Counts the tables that were shown. A machine that takes the place of another starts at a later number, so that nobody mixes up their tables. */
+    private version = 0,
   ) {}
 
   /** Answers one question of the page. */
@@ -72,21 +95,15 @@ export class Machine {
   }
 
   async open({ slot, name, file, language, columnName }: Calls["open"]["in"]): Promise<Calls["open"]["out"]> {
+    const turn = (this.turns.get(slot) ?? 0) + 1;
+    this.turns.set(slot, turn);
     const source = await openSource(name, new Uint8Array(await file.arrayBuffer()));
     const opened: OpenFile = { source, language, columnName, tables: new Map() };
     const sheets = source.kind === "book" ? source.sheets : [""];
     // The file that was open before stays until a table of the new one has been read.
-    let fault: unknown;
-    for (const sheet of sheets) {
-      try {
-        await this.read(opened, sheet, {});
-        this.files.set(slot, opened);
-        return { sheets, sheet };
-      } catch (error) {
-        fault ??= error;
-      }
-    }
-    throw fault;
+    const { sheet } = await firstOf(sheets, (one) => this.read(opened, one, {}));
+    if (this.turns.get(slot) === turn) this.files.set(slot, opened);
+    return { sheets, sheet };
   }
 
   private read(from: Slot | OpenFile, sheet: string, reading: Reading): Promise<Ready> {
@@ -444,25 +461,46 @@ export class Machine {
     return headings ? text : text.slice(text.indexOf("\n") + 1);
   }
 
-  async export({ sheets, options, name }: Calls["export"]["in"]): Promise<Blob> {
+  /** The stages of a sheet, from the opened table to the clean one. */
+  private async stages({ sheet, reading, steps }: SheetSteps): Promise<{ first: Stage; done: { step: Step; stage: Stage }[] }> {
+    const { stage: first } = await this.read("main", sheet, reading);
+    let stage = first;
+    const done = steps.flatMap((step) => {
+      if (step.off) return [];
+      stage = this.advance(stage, step);
+      return [{ step, stage }];
+    });
+    return { first, done };
+  }
+
+  async export({ sheets, options, name }: Calls["export"]["in"]): Promise<Made> {
     const tables: { name: string; table: Table }[] = [];
-    for (const { sheet, reading, steps } of sheets) {
-      let { stage } = await this.read("main", sheet, reading);
-      for (const step of steps) if (!step.off) stage = this.advance(stage, step);
-      tables.push({ name: sheet || name, table: stage.table });
+    for (const one of sheets) {
+      const { first, done } = await this.stages(one);
+      tables.push({ name: one.sheet || name, table: (done[done.length - 1]?.stage ?? first).table });
     }
     return toFile(tables, options);
+  }
+
+  /** Everything the steps have done to a sheet, as a table of its own. */
+  async changes({ names, headings, options, name, ...one }: Calls["changes"]["in"]): Promise<Calls["changes"]["out"]> {
+    const { first, done } = await this.stages(one);
+    const list = done.map(({ step, stage }, index): Done => ({ name: names[one.steps.indexOf(step)], before: (done[index - 1]?.stage ?? first).table, after: stage.table, gone: stage.outcome?.gone }));
+    const table = listChanges(list, headings);
+    return { ...(await toFile([{ name, table }], options)), lines: table.rows.length };
   }
 
   /** The second table for a look-up, and how well each of its columns matches a column of the first. */
   async peek({ sheet, reading, column, at }: Calls["peek"]["in"]): Promise<Calls["peek"]["out"]> {
     const { table } = await this.read("second", sheet, reading);
     const first = this.tableAt(at);
-    const own = new Set((first.cells[placeOf(first, column)] ?? []).filter((value) => !isBlank(value)).map(keyOf));
+    /** Every different value once: working out a key takes longer than finding out that it is known. */
+    const keysOf = (cells: Cells) => new Set([...new Set(cells)].filter((value) => !isBlank(value)).map(keyOf));
+    const own = keysOf(first.cells[placeOf(first, column)] ?? []);
     return {
       rows: table.rows.length,
       columns: table.columns.map(({ id, name }, place) => {
-        const keys = new Set(table.cells[place].map(keyOf));
+        const keys = keysOf(table.cells[place]);
         let hits = 0;
         for (const key of own) if (key && keys.has(key)) hits += 1;
         const samples = [...new Set(table.cells[place].filter((value) => !isBlank(value)))].slice(0, 3);
@@ -480,11 +518,15 @@ export class Machine {
     return lookup;
   }
 
-  /** Washes one file of many, with a programme or with everything that is safe to do. */
-  async batch({ id, name, file, language, columnName, programme }: Calls["batch"]["in"]): Promise<Washed> {
-    const source = await openSource(name, new Uint8Array(await file.arrayBuffer()));
-    const sheet = source.kind === "book" ? source.sheets[0] : "";
-    const { table: opened } = await readTable(source, sheet, {}, (place) => columnName.replace("{index}", String(place)), language);
+  /** Washes one table of many, with a programme or with everything that is safe to do. */
+  async batch({ id, book, sheet: wanted, name, file, language, columnName, programme }: Calls["batch"]["in"]): Promise<Washed> {
+    const source = this.book?.id === book ? this.book.source : await openSource(name, new Uint8Array(await file.arrayBuffer()));
+    const sheets = source.kind === "book" ? source.sheets : [""];
+    this.book = null;
+    const read = (one: string) => readTable(source, one, {}, (place) => columnName.replace("{index}", String(place)), language);
+    const { sheet, value } = await firstOf(wanted === null ? sheets : [wanted], read);
+    if (sheet !== sheets[sheets.length - 1]) this.book = { id: book, source };
+    const opened = value.table;
     let table = opened;
     let outcomes: Outcome[];
     let kinds: Step["kind"][];
@@ -503,10 +545,12 @@ export class Machine {
       ({ table, outcomes } = washed);
       kinds = washed.steps.map(({ kind }) => kind);
     }
-    this.kept.set(id, { name, table });
+    this.kept.set(id, { name, sheet: sheets.length > 1 ? sheet : "", table });
     const tally = new Map<Step["kind"], Washed["tally"][number]>();
     outcomes.forEach(({ changed, unit }, index) => tally.set(kinds[index], { kind: kinds[index], changed: (tally.get(kinds[index])?.changed ?? 0) + changed, unit }));
     return {
+      sheet,
+      sheets,
       rows: { before: opened.rows.length, after: table.rows.length },
       columns: { before: opened.columns.length, after: table.columns.length },
       corner: { before: cornerOf(opened), after: cornerOf(table) },
@@ -515,25 +559,33 @@ export class Machine {
     };
   }
 
-  private keptAs(id: string): { name: string; table: Table } {
+  private keptAs(id: string): { name: string; sheet: string; table: Table } {
     const kept = this.kept.get(id);
     if (!kept) throw new Error(`No table ${id}`);
     return kept;
   }
 
-  /** One clean table of a batch as a file. */
-  take({ id, options }: Calls["take"]["in"]): Promise<Blob> {
-    const { name, table } = this.keptAs(id);
-    return toFile([{ name: name.replace(/\.[^.]+$/, ""), table }], options);
+  /** Clean tables of a batch as one file. */
+  take({ ids, options }: Calls["take"]["in"]): Promise<Made> {
+    const tables = ids.map((id) => {
+      const { name, sheet, table } = this.keptAs(id);
+      return { name: sheet || name.replace(/\.[^.]+$/, ""), table };
+    });
+    return toFile(tables, options);
   }
 
-  async bundle({ files, options }: Calls["bundle"]["in"]): Promise<Blob> {
+  async bundle({ files, options }: Calls["bundle"]["in"]): Promise<Made> {
     const entries: Entry[] = [];
-    for (const { id, name } of files) entries.push({ name, bytes: new Uint8Array(await (await this.take({ id, options })).arrayBuffer()) });
-    return zip(entries, new Date());
+    let cut = 0;
+    for (const { ids, name } of files) {
+      const made = await this.take({ ids, options });
+      cut += made.cut;
+      entries.push({ name, bytes: new Uint8Array(await made.file.arrayBuffer()) });
+    }
+    return { file: await zip(entries, new Date()), cut };
   }
 
-  /** Puts the washed files under each other. Columns with the same heading become one. */
+  /** Puts the washed tables under each other. Columns with the same heading become one. */
   async gather({ ids, options, source, name }: Calls["gather"]["in"]): Promise<Calls["gather"]["out"]> {
     const kept = ids.map((id) => this.keptAs(id));
     const slots = new Map<string, { name: string; cells: string[] }>();
@@ -562,15 +614,17 @@ export class Machine {
     const cells: Cells[] = [...slots.values()].map((slot) => slot.cells);
     if (source) {
       names.unshift(source);
-      cells.unshift(kept.flatMap(({ name: from, table }) => new Array<string>(table.rows.length).fill(from)));
+      cells.unshift(kept.flatMap(({ name: from, sheet, table }) => new Array<string>(table.rows.length).fill(sheet ? `${from} (${sheet})` : from)));
     }
     const table: Table = { columns: uniqueNames(names).map((heading, place) => ({ id: `c${place}`, name: heading })), cells, rows: Array.from({ length: count }, (_, row) => row) };
-    return { file: await toFile([{ name, table }], options), rows: count, columns: names.length };
+    return { ...(await toFile([{ name, table }], options)), rows: count, columns: names.length };
   }
 
   /** Lets go of tables of a batch. */
   forget({ ids }: Calls["forget"]["in"]): null {
     for (const id of ids) this.kept.delete(id);
+    // It can always be opened again.
+    this.book = null;
     return null;
   }
 }

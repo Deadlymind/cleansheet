@@ -1,8 +1,9 @@
 "use client";
 /** What can be done with the open file, and what is on screen while it is done. The parts of the page get it as `desk`. */
-import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { faultText, tellCut } from "@/components/faults";
 import { countText, stepLooks } from "@/components/steps/words";
-import { clip, endingFor, type ExportOptions, exportDefaults, fromClipboard, typeFor } from "@/engine/export";
+import { clip, endingFor, type ExportOptions, exportDefaults, fromClipboard, type Made, typeFor } from "@/engine/export";
 import type { Finding } from "@/engine/findings";
 import type { Programme } from "@/engine/programme";
 import { endingOf, isBook } from "@/engine/read";
@@ -11,6 +12,7 @@ import type { Column } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
 import { copy, fileName, save, toast } from "@/kit";
 import { amount, counted } from "@/lib/figures";
+import { faultFrom } from "@/machine/client";
 import type { Ask, Stain } from "@/machine/types";
 import { widthKey } from "./kept";
 import { at, type Box, boxOf, cellsIn, firstCell, fitting, type Selection, type Spot } from "./selection";
@@ -138,16 +140,28 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   const setJob = (job: Job | ((now: Job) => Job)) => setPanel((now) => (now?.kind === "tool" ? { ...now, step: { id: now.step.id, ...(typeof job === "function" ? job(now.step) : job) } } : now));
   /** What the tool does to the table, or null while that is not known yet. */
   const effect = tool && seen.ask?.trial?.step === tool.step ? (shown?.trial ?? null) : null;
+  /** The search pattern of the tool does not come to an end on this table. */
+  const tooSlow = tool !== null && seen.slow.includes(tool.step);
   const closePanel = () => {
     setPanel(null);
     setOnlyTouched(false);
   };
   const applyTool = () => {
-    if (!tool || !isReady(tool.step)) return;
+    if (!tool || !isReady(tool.step) || tooSlow) return;
     change((now) => (tool.change ? replaceStep(now, tool.step) : addStep(now, tool.step)));
     tell(t(stepLooks[tool.step.kind].name), effect ? countText(effect.changed, effect.unit) : "");
     closePanel();
   };
+
+  // A step that never comes to an end is switched off. Its switch says so, now and after a reload.
+  const switchOff = useEffectEvent((slow: readonly Step[]) => {
+    if (!steps.some((step) => slow.includes(step))) return;
+    change((now) => now.map((step) => (slow.includes(step) ? { ...step, off: true } : step)));
+    toast.warning(t("“{name}” is switched off", { name: t(stepLooks.replace.name) }), { id: "slow", description: t("Its pattern takes too long on this table.") });
+  });
+  useEffect(() => {
+    if (seen.slow.length) void Promise.resolve().then(() => switchOff(seen.slow));
+  }, [seen.slow]);
 
   /** The findings belong to the table on screen, and not to the one before it. */
   const upToDate = report !== null && report.version === shown?.version && seen.ask?.steps === steps;
@@ -286,7 +300,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     if (!box || !shown || !mayEdit()) return;
     const block = fromClipboard(text);
     if (block.length === 1 && block[0].length === 1) return fillCells(block[0][0]);
-    const wide = Math.max(...block.map((row) => row.length));
+    const wide = block.reduce((most, row) => Math.max(most, row.length), 0);
     if (block.length * wide > byHand) return void tooMany();
     const ids = await idsOf(box.top, Math.min(shown.rows, box.top + block.length));
     const places = shown.columns.slice(box.left, box.left + wide);
@@ -315,26 +329,38 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   /** A file that was cleaned here before does not get the word a second time. */
   const title = file.title || (base.endsWith(t("{name}-cleaned", { name: "" })) ? base : t("{name}-cleaned", { name: base }));
   const cleanName = fileName(title, endingFor(options), base);
+  const stepsOf = (name: string) => {
+    const { reading: how, steps: list } = sheetOf(work, name);
+    return { sheet: name, reading: how, steps: list.map((step) => source.pack(step)) };
+  };
   const make = async (): Promise<Blob> => {
     const names = options.kind === "xlsx" && allSheets && opened ? opened.sheets : [sheet];
-    const sheets = names.map((name) => {
-      const { reading: how, steps: list } = sheetOf(work, name);
-      return { sheet: name, reading: how, steps: list.map((step) => source.machine.pack(step)) };
-    });
-    return source.machine.call("export", { sheets, options, name: base });
+    const { file: made, cut } = await source.machine.call("export", { sheets: names.map(stepsOf), options, name: base });
+    tellCut(cut);
+    return made;
   };
   const makeFile = async () => [new File([await make()], cleanName, { type: typeFor(options.kind) })];
-  const download = async () => {
+  const downloadAs = async (name: string, produce: () => Promise<Blob>) => {
     if (!shown || making) return;
     setMaking(true);
     try {
-      save(await make(), cleanName);
-    } catch {
-      toast.error(t("The file could not be made."), { id: "save", description: t("There may be too little memory. Close other tabs and try again.") });
+      save(await produce(), name);
+    } catch (error) {
+      const fault = faultFrom(error);
+      toast.error(t("The file could not be made."), { id: "save", description: fault.problem === "tooLarge" ? faultText(fault) : t("There may be too little memory. Close other tabs and try again.") });
     } finally {
       setMaking(false);
     }
   };
+  /** Everything the steps have done to this sheet, one line for each cell, row or column. */
+  const listChanges = async (): Promise<Made> =>
+    source.machine.call("changes", {
+      ...stepsOf(sheet),
+      names: steps.map(({ kind }) => t(stepLooks[kind].name)),
+      headings: [t("Step"), t("Row"), t("Column"), t("Before"), t("After")],
+      options: { ...options, kind: "csv", mark: true },
+      name: base,
+    });
   const copyTable = async () => {
     if (!shown) return;
     const text = await source.machine.call("copy", { from: 0, to: shown.rows, columns: shown.columns.map(({ id }) => id), headings: true });
@@ -357,6 +383,8 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     reading,
     size,
     nameAt,
+    /** A step also counts as switched off when its search pattern did not come to an end. */
+    isOff: (step: Step) => Boolean(step.off) || seen.slow.includes(step),
     /** What a step did, null when it is switched off, and undefined while that is not known yet. */
     outcomeOf: (id: string) => outcomes.get(id),
     widthOf: (id: string) => Math.max(file.widths[widthKey(sheet, id)] ?? seen.widths.get(id) ?? 160, seen.spread.get(id) ?? 0),
@@ -371,6 +399,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     trial,
     at: place,
     effect,
+    tooSlow,
     openTool,
     startTool,
     changeStep,
@@ -390,7 +419,8 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     wash: () => void wash(),
     washing,
     runProgramme: (programme: Programme) => void runProgramme(programme),
-    toggle: (id: string) => change((now) => switchStep(now, id)),
+    /** One that did not come to an end is tried once more: a copy of it is not known as slow. */
+    toggle: (id: string) => change((now) => (now.some((step) => step.id === id && !step.off && seen.slow.includes(step)) ? now.map((step) => (step.id === id ? { ...step } : step)) : switchStep(now, id))),
     remove: (id: string) => change((now) => removeStep(now, id)),
     /** Takes out every step after this one. */
     keepUpTo: (id: string) => change((now) => now.slice(0, now.findIndex((step) => step.id === id) + 1)),
@@ -436,7 +466,9 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     setAllSheets,
     cleanName,
     making,
-    download: () => void download(),
+    download: () => void downloadAs(cleanName, make),
+    /** Saves a list of what the steps have changed. */
+    saveChanges: () => void downloadAs(fileName(t("{name}-changes", { name: base }), endingFor({ ...options, kind: "csv" }), base), async () => (await listChanges()).file),
     copyTable: () => void copyTable(),
     makeFile,
   };

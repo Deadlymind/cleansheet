@@ -28,7 +28,7 @@ export function FiveFiles() {
     try {
       const { monthly: programme } = await washSociety();
       for (const { name, text } of files) {
-        const washed = await homeMachine.call("batch", { id: name, name, file: new Blob([text]), language: "en", columnName: "Column {index}", programme });
+        const washed = await homeMachine.call("batch", { id: name, book: name, sheet: null, name, file: new Blob([text]), language: "en", columnName: "Column {index}", programme });
         setDone((list) => [...list, washed]);
         // One cloth after the other, so that the eye can follow.
         await new Promise((resolve) => setTimeout(resolve, 260));

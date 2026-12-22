@@ -138,6 +138,10 @@
   background: var(--linen-2);
   color: var(--ink-2);
 }
+.export-list {
+  display: grid;
+  justify-items: start;
+}
 .button-row {
   display: flex;
   flex-wrap: wrap;

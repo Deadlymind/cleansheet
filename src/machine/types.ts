@@ -1,5 +1,5 @@
 /** What the page and the washing machine (the worker) say to each other. */
-import type { ExportOptions } from "@/engine/export";
+import type { ExportOptions, Made } from "@/engine/export";
 import type { Finding, FindingKind } from "@/engine/findings";
 import type { ColumnKind, Profile } from "@/engine/profile";
 import type { Programme } from "@/engine/programme";
@@ -70,8 +70,12 @@ export type ShownRow = {
 /** What was found out about the table after all its steps. A trial does not count. */
 export type Report = { version: number; columns: readonly Column[]; profiles: readonly Profile[]; findings: readonly Finding[] };
 
-/** What came out of one file of many. */
+/** What came out of one table of many: a text file, or one worksheet of a workbook. */
 export type Washed = {
+  /** Empty for a text file. */
+  sheet: string;
+  /** All worksheets of its file that hold something. */
+  sheets: readonly string[];
   rows: { before: number; after: number };
   columns: { before: number; after: number };
   corner: { before: Corner; after: Corner };
@@ -80,7 +84,7 @@ export type Washed = {
   missing: readonly string[];
 };
 
-export type Fault = { problem: ReadProblem | "unexpected"; detail: string };
+export type Fault = { problem: ReadProblem | "tooLarge" | "tooSlow" | "unexpected"; detail: string };
 
 /** Everything the page can ask for, with the answer it gets. */
 export type Calls = {
@@ -100,18 +104,26 @@ export type Calls = {
   wash: { in: { chosen: readonly string[]; refused: readonly string[]; kinds: readonly FindingKind[] | null; id: string }; out: readonly Step[] };
   fit: { in: { programme: Programme; id: string }; out: { steps: readonly Step[]; missing: readonly string[] } };
   copy: { in: { from: number; to: number; columns: readonly string[]; headings: boolean }; out: string };
-  export: { in: { sheets: readonly { sheet: string; reading: Reading; steps: readonly Step[] }[]; options: ExportOptions; name: string }; out: Blob };
+  export: { in: { sheets: readonly SheetSteps[]; options: ExportOptions; name: string }; out: Made };
+  /** A list of everything the steps have done to one sheet. `names` and `headings` are in the visitor's language. */
+  changes: { in: SheetSteps & { names: readonly string[]; headings: readonly string[]; options: ExportOptions; name: string }; out: Made & { lines: number } };
   peek: { in: { sheet: string; reading: Reading; column: string; at: number | null }; out: { columns: readonly (Column & { kind: ColumnKind; samples: readonly string[]; share: number })[]; rows: number } };
   lookup: { in: { sheet: string; reading: Reading; key: string; columns: readonly string[]; id: string; name: string }; out: Lookup };
-  /** Washes one file of many. The clean table stays in the machine under `id` until it is forgotten. */
-  batch: { in: { id: string; name: string; file: Blob; language: string; columnName: string; programme: Programme | null }; out: Washed };
-  take: { in: { id: string; options: ExportOptions }; out: Blob };
-  /** Several of them in one archive. */
-  bundle: { in: { files: readonly { id: string; name: string }[]; options: ExportOptions }; out: Blob };
-  /** All of them under each other in one table. `source` names a column with the file each row is from. */
-  gather: { in: { ids: readonly string[]; options: ExportOptions; source: string | null; name: string }; out: { file: Blob; rows: number; columns: number } };
+  /**
+   * Washes one table of many. The clean one stays in the machine under `id` until it is forgotten.
+   * `book` names the file, so that a workbook is not opened again for every worksheet. Without a `sheet` it takes the first.
+   */
+  batch: { in: { id: string; book: string; sheet: string | null; name: string; file: Blob; language: string; columnName: string; programme: Programme | null }; out: Washed };
+  /** Several tables only go into one file when it is a workbook. */
+  take: { in: { ids: readonly string[]; options: ExportOptions }; out: Made };
+  /** Several files in one archive. */
+  bundle: { in: { files: readonly { ids: readonly string[]; name: string }[]; options: ExportOptions }; out: Made };
+  /** All tables under each other in one. `source` names a column with the file each row is from. */
+  gather: { in: { ids: readonly string[]; options: ExportOptions; source: string | null; name: string }; out: Made & { rows: number; columns: number } };
   forget: { in: { ids: readonly string[] }; out: null };
 };
+/** One sheet of the open file with everything that is done to it. */
+export type SheetSteps = { sheet: string; reading: Reading; steps: readonly Step[] };
 export type Slot = "main" | "second";
 export type Call = keyof Calls;
 

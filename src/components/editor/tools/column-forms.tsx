@@ -91,19 +91,26 @@ export function SplitForm({ desk, job, set }: FormProps<"split">) {
   const name = desk.columns.find(({ id }) => id === job.column)?.name ?? "";
   const { value: answer } = useAnswer(`${stageKey(desk)} ${job.column}`, () => desk.source.machine.call("values", { column: job.column, search: "", at: desk.at }));
   const values = answer?.values ?? [];
-  const partsOf = (by: string, at: SplitAt) => Math.max(2, ...values.map(([value]) => cut(value, by, at, mostParts).length));
+  const partsOf = (by: string, at: SplitAt, from = values) => Math.max(2, ...from.map(([value]) => cut(value, by, at, mostParts).length));
+  const usual = (title: string, count: number) => Array.from({ length: count }, (_, index) => `${title} ${index + 1}`);
   /** The columns get new names until somebody has written some. */
   const own = job.names.some((one, index) => one !== `${name} ${index + 1}`);
   const change = (more: Partial<JobOf<"split">>) => {
     const next = { ...job, ...more };
-    const count = more.names ? more.names.length : partsOf(next.by, next.at);
-    const title = desk.columns.find(({ id }) => id === next.column)?.name ?? "";
-    set({ ...next, names: more.names ?? Array.from({ length: count }, (_, index) => (own && more.column === undefined ? job.names[index] : undefined) ?? `${title} ${index + 1}`) });
+    set({ ...next, names: more.names ?? usual(name, partsOf(next.by, next.at)).map((one, index) => (own ? (job.names[index] ?? one) : one)) });
+  };
+  /** Another column gets other names. How many parts its texts have is only known once they are here. */
+  const choose = async (column: string) => {
+    const title = desk.columns.find(({ id }) => id === column)?.name ?? "";
+    set({ ...job, column, names: usual(title, 2) });
+    if (job.at !== "every") return;
+    const { values: texts } = await desk.source.machine.call("values", { column, search: "", at: desk.at });
+    desk.setJob((now) => (now.kind === "split" && now.column === column ? { ...now, names: usual(title, partsOf(now.by, now.at, texts)) } : now));
   };
   const example = values.find(([value]) => cut(value, job.by, job.at, mostParts).length > 1)?.[0];
   return (
     <>
-      <ColumnChoice label="Column" columns={desk.columns} value={job.column} onChange={(column) => change({ column })} />
+      <ColumnChoice label="Column" columns={desk.columns} value={job.column} onChange={(column) => void choose(column)} />
       <SignChoice label="Cut at" value={job.by} onChange={(by) => change({ by })} />
       <Radios
         legend="Where"

@@ -2,7 +2,7 @@
  * What the editor shows of the table in the washing machine. It asks for the rows near the screen,
  * keeps the old ones until the new ones are there, and tells the page when something has changed.
  */
-import type { CellEdit } from "@/engine/steps";
+import type { CellEdit, Step } from "@/engine/steps";
 import { faultFrom, MachineClient } from "@/machine/client";
 import type { Ask, Calls, Fault, Report, Shown, ShownRow } from "@/machine/types";
 import { naturalWidth, pairWidth } from "./widths";
@@ -32,11 +32,15 @@ export type Seen = {
   widths: ReadonlyMap<string, number>;
   /** What columns need while a tool is tried out and the old text stands beside the new one. */
   spread: ReadonlyMap<string, number>;
+  /** Steps with a search pattern that did not come to an end. They are left out. */
+  slow: readonly Step[];
   fault: Fault | null;
 };
 const none: ReadonlySet<string> = new Set();
 const noWidths: ReadonlyMap<string, number> = new Map();
-const start: Seen = { file: 0, shown: null, ask: null, report: null, looked: 0, busy: false, stamp: 0, fresh: none, wave: 0, widths: noWidths, spread: noWidths, fault: null };
+const start: Seen = { file: 0, shown: null, ask: null, report: null, looked: 0, busy: false, stamp: 0, fresh: none, wave: 0, widths: noWidths, spread: noWidths, slow: [], fault: null };
+
+const hasPattern = (step: Step | null | undefined): step is Step => step?.kind === "replace" && step.pattern && !step.off;
 
 export class TableSource {
   readonly machine: MachineClient;
@@ -54,8 +58,11 @@ export class TableSource {
   private late: Report | null = null;
   private waiting: ((report: Report) => void)[] = [];
   private calm: ReturnType<typeof setTimeout> | undefined;
+  /** Patterns that have come to an end before. */
+  private readonly quick = new WeakSet<Step>();
 
-  constructor() {
+  /** `patience`: how many milliseconds a table with a search pattern may take, before the size of the table is added. */
+  constructor(private readonly patience = 10_000) {
     this.machine = new MachineClient({
       report: (report) => {
         this.late = report;
@@ -101,6 +108,17 @@ export class TableSource {
     if (!this.running) void this.work();
   }
 
+  /** A step the way the machine gets it. */
+  pack(step: Step): Step {
+    return this.seen.slow.includes(step) ? { ...step, off: true } : this.machine.pack(step);
+  }
+
+  /** A pattern such as (a+)+$ can take longer than anybody lives. The newest one is the one to blame. */
+  private blame(patterns: readonly Step[]): void {
+    const fresh = patterns.filter((step) => !this.quick.has(step));
+    this.publish({ slow: [...this.seen.slow, ...(fresh.length ? fresh : patterns)] });
+  }
+
   private async work(): Promise<void> {
     this.running = true;
     this.publish({ busy: true });
@@ -109,8 +127,13 @@ export class TableSource {
       const file = this.file;
       this.next = null;
       const stale = () => file !== this.file || this.next !== null;
+      const tried = ask.trial?.step && !this.seen.slow.includes(ask.trial.step) ? ask.trial.step : null;
+      const patterns = [...ask.steps, tried].filter(hasPattern).filter((step) => !this.seen.slow.includes(step));
+      const size = this.seen.shown?.opened;
+      const patience = patterns.length ? this.patience + ((size?.rows ?? 0) * (size?.columns.length ?? 0)) / 1000 : undefined;
       try {
-        const shown = await this.machine.call("show", { ...ask, steps: ask.steps.map((step) => this.machine.pack(step)), trial: ask.trial && { ...ask.trial, step: ask.trial.step && this.machine.pack(ask.trial.step) } });
+        const shown = await this.machine.call("show", { ...ask, steps: ask.steps.map((step) => this.pack(step)), trial: ask.trial && { ...ask.trial, step: tried && this.pack(tried) } }, patience);
+        for (const step of patterns) this.quick.add(step);
         if (!shown || stale()) continue;
         // Its first rows come along, so that the old table turns into the new one without a gap.
         const size = Math.max(block, this.range[1] - this.range[0]);
@@ -120,7 +143,10 @@ export class TableSource {
         if (!rows || stale()) continue;
         this.take(file, ask, shown, from, rows);
       } catch (error) {
-        if (!stale()) this.publish({ file, ask, shown: null, report: null, fresh: none, fault: faultFrom(error) });
+        if (faultFrom(error).problem === "tooSlow") {
+          this.blame(patterns);
+          if (file === this.file) this.next ??= ask;
+        } else if (!stale()) this.publish({ file, ask, shown: null, report: null, fresh: none, fault: faultFrom(error) });
       }
     }
     this.running = false;

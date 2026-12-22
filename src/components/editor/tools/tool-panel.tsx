@@ -12,7 +12,7 @@ import { DatesForm, NumbersForm, PhonesForm } from "./format-forms";
 import { LookupForm } from "./lookup-form";
 import { MergeForm } from "./merge-form";
 import { DoublesForm, FilterForm, SortForm } from "./row-forms";
-import { isReady } from "./start-job";
+import { byDay, isReady } from "./start-job";
 
 /** The options of one tool. The table beside it shows what they would do. */
 function ToolForm({ desk, step }: { desk: Desk; step: Step }) {
@@ -64,7 +64,7 @@ function hint(step: Step): string {
     case "phones":
       return t("Select at least one phone column.");
     case "filter":
-      return step.test === "inList" ? t("Tick one or more values above.") : t("Type a value to compare with.");
+      return step.test === "inList" ? t("Tick one or more values above.") : byDay.includes(step.test) ? t("Choose a day to compare with.") : t("Type a value to compare with.");
     case "replace":
       return step.columns.length ? t("Type the text you want to find.") : t("Select at least one column.");
     case "merge":
@@ -84,11 +84,11 @@ function hint(step: Step): string {
 
 /** What the tool would do, counted on the whole table. */
 function effectText(step: Step, effect: NonNullable<Desk["effect"]>): string {
-  const { changed, size, problem } = effect;
+  const { changed, size, problem, doubtful } = effect;
   if (problem === "badPattern") return t("Invalid regular expression. Check the pattern and try again.");
   switch (step.kind) {
     case "filter":
-      return t("Matching rows: {matching} of {total}. Remaining rows: {remaining}.", { matching: amount(step.keep ? size.after : size.before - size.after), total: amount(size.before), remaining: amount(size.after) });
+      return t("Matching rows: {matching} of {total}. Remaining rows: {remaining}.", { matching: amount(step.keep ? size.after - doubtful : size.before - size.after), total: amount(size.before), remaining: amount(size.after) });
     case "doubles":
       return changed ? counted(changed, "{count} row will go.", "{count} rows will go.") : t("No duplicate rows found.");
     case "sort":
@@ -111,8 +111,8 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
   const name = t(look.name);
   const ready = isReady(step);
   const narrows = step.kind !== "sort" && step.kind !== "layout" && step.kind !== "split" && step.kind !== "join" && step.kind !== "lookup";
-  const nothing = effect !== null && effect.changed === 0;
-  const text = !ready ? hint(step) : effect ? effectText(step, effect) : t("Counting…");
+  const nothing = desk.tooSlow || (effect !== null && effect.changed === 0);
+  const text = !ready ? hint(step) : desk.tooSlow ? t("This pattern takes too long. Try a simpler one.") : effect ? effectText(step, effect) : t("Counting…");
   const leave = () => {
     desk.show(null);
     desk.focusGrid();
@@ -123,7 +123,7 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
       aria-label={name}
       onSubmit={(event) => {
         event.preventDefault();
-        if (nothing && !change) return;
+        if (desk.tooSlow || (nothing && !change)) return;
         desk.applyTool();
         desk.focusGrid();
       }}
@@ -133,7 +133,7 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
         <ToolForm desk={desk} step={step} />
       </div>
       <div className="side-foot">
-        <p className="effect" role="status" data-nothing={!ready || nothing || undefined} data-old={(ready && !effect) || undefined} data-user-content="">
+        <p className="effect" role="status" data-nothing={!ready || nothing || undefined} data-old={(ready && !effect && !desk.tooSlow) || undefined} data-user-content="">
           {text}
         </p>
         {narrows && ready && !nothing ? (
@@ -142,7 +142,7 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
           </button>
         ) : null}
         <div className="button-row">
-          <button type="submit" className="btn btn-main" disabled={!ready || (nothing && !change)} data-user-content="">
+          <button type="submit" className="btn btn-main" disabled={!ready || desk.tooSlow || (nothing && !change)} data-user-content="">
             {change ? t("Change this step") : name}
           </button>
           <button type="button" className="text-button" onClick={leave}>

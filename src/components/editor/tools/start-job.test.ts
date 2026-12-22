@@ -25,6 +25,8 @@ describe("what a tool starts with", () => {
   });
   it("waits for a choice where nothing can be guessed", () => {
     expect((["case", "replace", "fill", "filter", "lookup"] as const).map((kind) => isReady(jobFor(kind, { ...scene, report: null })))).toEqual([false, false, false, false, false]);
+    const day = (value: string) => isReady({ kind: "filter", column: "c0", test: "before", value, values: [], matchCase: false, keep: true });
+    expect([day(""), day("0002-04-08"), day("2026-04-08")]).toEqual([false, false, true]);
     expect(isReady(jobFor("sort", scene))).toBe(true);
     expect(isReady(jobFor("join", scene, "c8"))).toBe(true);
   });

@@ -22,7 +22,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Which file formats are supported?",
-    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format. You can export to CSV, TSV, Excel .xlsx or JSON.",
+    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
     symbol: "columns",
   },
   {
@@ -32,7 +32,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Can I clean many files at once?",
-    a: "Yes. Save your steps as a programme, open Many files and drop the tables in. Each one gets the same steps, and you download them one by one, as a ZIP or as one table.",
+    a: "Yes. Save your steps as a programme, open Many files and drop the tables in. Each one gets the same steps, and so does every worksheet of a workbook. You download them one by one, as a ZIP or as one table.",
     symbol: "join",
   },
   {
@@ -49,6 +49,11 @@ export const faqs: readonly Question[] = [
     q: "Can I undo a change?",
     a: "Yes. Undo and Redo (Ctrl+Z / Ctrl+Y) go back and forth through your last 100 changes. Every step also has its own switch: turn it off and the table looks as if it had never run.",
     symbol: "hand",
+  },
+  {
+    q: "Can I see afterwards what was changed?",
+    a: "Yes. Click on a cell, and the line below the table says what the file had in it. Under Download you can also save a list of all changes: every cell with its old and new text, and every row that went.",
+    symbol: "lookup",
   },
   {
     q: "How do I choose a worksheet in an Excel file?",

@@ -2,15 +2,13 @@
 /** Options of the tools that understand what is in a cell: phone numbers, dates and numbers. */
 import { useState } from "react";
 import { dateExample } from "@/components/steps/words";
-import { cellCount } from "@/components/profile/words";
-import { type DateFormat, dateFormats, readDate, settle, writeDate } from "@/engine/dates";
+import { type DateFormat, dateFormats } from "@/engine/dates";
 import type { NumberFormat } from "@/engine/numbers";
 import { readCodes } from "@/engine/phones";
-import type { Doubt } from "@/machine/types";
 import { locale, t } from "@/i18n";
-import { amount } from "@/lib/figures";
 import { Check, Choice, ColumnPicks, Radios, TextLine } from "./fields";
 import type { FormProps } from "./form-props";
+import { Left, twoDays } from "./left-alone";
 
 const digits = (text: string) => text.replace(/\D/g, "").slice(0, 4);
 
@@ -78,12 +76,7 @@ export function PhonesForm({ desk, job, set }: FormProps<"phones">) {
   );
 }
 
-const longDay = (value: string, order: "day" | "month"): string => {
-  const read = readDate(value, true);
-  return read ? writeDate(settle(read, order), "long", locale(), false) : value;
-};
 export function DatesForm({ desk, job, set }: FormProps<"dates">) {
-  const doubts = desk.effect?.doubts ?? [];
   return (
     <>
       <ColumnPicks legend="Date columns" columns={desk.columns} kinds={desk.kinds} likely="date" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
@@ -102,11 +95,9 @@ export function DatesForm({ desk, job, set }: FormProps<"dates">) {
           { value: "month", label: t("Month first: 4 March") },
         ]}
       />
-      {doubts.length ? (
-        <Left title="These can be read in two ways" doubts={doubts} tone="ochre">
-          {(value) => t("{one} or {other}", { one: longDay(value, "day"), other: longDay(value, "month") })}
-        </Left>
-      ) : null}
+      <Left title="These can be read in two ways" doubts={desk.effect?.doubts} tone="ochre">
+        {twoDays}
+      </Left>
       <Left title="Could not be read as a date" doubts={desk.effect?.unreadable} />
       <Check checked={job.keepTime} onChange={(keepTime) => set({ ...job, keepTime })}>
         Keep the time of day
@@ -117,7 +108,6 @@ export function DatesForm({ desk, job, set }: FormProps<"dates">) {
 
 const groupNames: Record<NumberFormat["thousands"], string> = { "": "1234567", ",": "1,234,567", ".": "1.234.567", " ": "1 234 567", "'": "1'234'567" };
 export function NumbersForm({ desk, job, set }: FormProps<"numbers">) {
-  const doubts = desk.effect?.doubts ?? [];
   return (
     <>
       <ColumnPicks legend="Number columns" columns={desk.columns} kinds={desk.kinds} likely="number" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
@@ -158,32 +148,11 @@ export function NumbersForm({ desk, job, set }: FormProps<"numbers">) {
           { value: ",", label: t("A little more than one") },
         ]}
       />
-      {doubts.length ? <Left title="These can be read in two ways" doubts={doubts} tone="ochre" /> : null}
+      <Left title="These can be read in two ways" doubts={desk.effect?.doubts} tone="ochre" />
       <Left title="Could not be read as a number" doubts={desk.effect?.unreadable} />
       <Check checked={job.units} onChange={(units) => set({ ...job, units })} note="Without them, spreadsheets can calculate with the numbers.">
         Keep signs such as €, USD and %
       </Check>
     </>
-  );
-}
-
-/** Values the tool leaves alone. They keep their stains in the table. */
-function Left({ title, doubts, tone = "red", children }: { title: string; doubts: readonly Doubt[] | undefined; tone?: "red" | "ochre"; children?: (value: string) => string }) {
-  if (!doubts?.length) return null;
-  const count = doubts.reduce((sum, doubt) => sum + doubt.count, 0);
-  return (
-    <section className="left-alone" data-tone={tone}>
-      <h3>{title}</h3>
-      <p data-user-content="">{cellCount(count)}</p>
-      <ul data-user-content="">
-        {doubts.slice(0, 12).map(({ column, value, count: times }) => (
-          <li key={`${column} ${value}`}>
-            <span dir="auto">{value}</span>
-            {children ? <small>{children(value)}</small> : null}
-            {times > 1 ? <span className="value-count">{amount(times)}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

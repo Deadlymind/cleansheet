@@ -129,52 +129,52 @@ class Refused extends Error {}
 const refuse = (): never => {
   throw new Refused();
 };
-const text = (value: unknown, most = 10_000): string => (typeof value === "string" && value.length <= most ? value : refuse());
+const text = (value: unknown): string => (typeof value === "string" ? value : refuse());
 const flag = (value: unknown): boolean => (typeof value === "boolean" ? value : refuse());
 const whole = (value: unknown, least: number, most: number): number => (typeof value === "number" && Number.isInteger(value) && value >= least && value <= most ? value : refuse());
-const list = <T>(value: unknown, read: (entry: unknown) => T, most = 100_000): T[] => (Array.isArray(value) && value.length <= most ? value.map(read) : refuse());
-const texts = (value: unknown, most?: number): string[] => list(value, (entry) => text(entry), most);
+const list = <T>(value: unknown, read: (entry: unknown) => T): T[] => (Array.isArray(value) ? value.map((entry) => read(entry)) : refuse());
+const texts = (value: unknown): string[] => list(value, text);
 const bag = (value: unknown): Bag => (isBag(value) ? value : refuse());
 function one<const T extends string>(value: unknown, options: readonly T[]): T {
   return options.find((option) => option === value) ?? refuse();
 }
-const columnList = (value: unknown): Columns => (value === "all" ? "all" : texts(value, 5000));
+const columnList = (value: unknown): Columns => (value === "all" ? "all" : texts(value));
 const column = (value: unknown): Column => {
   const { id, name } = bag(value);
-  return { id: text(id, 200), name: text(name) };
+  return { id: text(id), name: text(name) };
 };
 const lookup = (value: unknown): Lookup => {
   const { id, name, key, keys, columns } = bag(value);
   return {
-    id: text(id, 200),
+    id: text(id),
     name: text(name),
     key: text(key),
-    keys: texts(keys, 2_000_000),
-    columns: list(columns, (entry) => ({ name: text(bag(entry).name), values: texts(bag(entry).values, 2_000_000) }), 500),
+    keys: texts(keys),
+    columns: list(columns, (entry) => ({ name: text(bag(entry).name), values: texts(bag(entry).values) })),
   };
 };
 
 const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Kind }>, "kind"> } = {
   letters: (from) => ({ columns: columnList(from.columns) }),
   spaces: (from) => ({ columns: columnList(from.columns), repeated: flag(from.repeated), breaks: flag(from.breaks), invisible: flag(from.invisible) }),
-  fillers: (from) => ({ columns: columnList(from.columns), words: texts(from.words, 500) }),
+  fillers: (from) => ({ columns: columnList(from.columns), words: texts(from.words) }),
   blankRows: () => ({}),
   blankColumns: () => ({}),
   doubles: (from) => ({ columns: columnList(from.columns), ignoreCase: flag(from.ignoreCase), ignoreSpaces: flag(from.ignoreSpaces), keep: one(from.keep, ["first", "last", "fullest"]) }),
   case: (from) => ({ columns: columnList(from.columns), mode: one(from.mode, ["upper", "lower", "title", "sentence"]), onlyFlat: flag(from.onlyFlat) }),
   phones: (from) => ({
-    columns: texts(from.columns, 5000),
+    columns: texts(from.columns),
     style: one(from.style, ["world", "digits"]),
-    home: text(from.home, 4).replace(/\D/g, ""),
-    codes: texts(from.codes, 300).map((code) => code.replace(/\D/g, "").slice(0, 4)),
+    home: text(from.home).replace(/\D/g, "").slice(0, 4),
+    codes: texts(from.codes).map((code) => code.replace(/\D/g, "").slice(0, 4)),
     bareLength: whole(from.bareLength, 0, 15),
     addZero: flag(from.addZero),
     keepPlus: flag(from.keepPlus),
     dropExtension: flag(from.dropExtension),
   }),
-  dates: (from) => ({ columns: texts(from.columns, 5000), order: one(from.order, ["auto", "day", "month"]), ...(from.usual !== undefined && { usual: one(from.usual, ["day", "month"]) }), format: one(from.format, dateFormats), language: /^[a-z]{2}$/.test(text(from.language, 8)) ? text(from.language) : "en", keepTime: flag(from.keepTime) }),
+  dates: (from) => ({ columns: texts(from.columns), order: one(from.order, ["auto", "day", "month"]), ...(from.usual !== undefined && { usual: one(from.usual, ["day", "month"]) }), format: one(from.format, dateFormats), language: /^[a-z]{2}$/.test(text(from.language)) ? text(from.language) : "en", keepTime: flag(from.keepTime) }),
   numbers: (from) => ({
-    columns: texts(from.columns, 5000),
+    columns: texts(from.columns),
     reading: one(from.reading, ["auto", ".", ","]),
     ...(from.usual !== undefined && { usual: one(from.usual, [".", ","]) }),
     decimal: one(from.decimal, [".", ","]),
@@ -182,39 +182,39 @@ const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Ki
     places: from.places === null ? null : whole(from.places, 0, 10),
     units: flag(from.units),
   }),
-  merge: (from) => ({ column: text(from.column, 200), groups: list(from.groups, (entry) => ({ to: text(bag(entry).to), from: texts(bag(entry).from) })), loose: flag(from.loose) }),
+  merge: (from) => ({ column: text(from.column), groups: list(from.groups, (entry) => ({ to: text(bag(entry).to), from: texts(bag(entry).from) })), loose: flag(from.loose) }),
   replace: (from) => ({ columns: columnList(from.columns), find: text(from.find), replace: text(from.replace), matchCase: flag(from.matchCase), wholeCell: flag(from.wholeCell), pattern: flag(from.pattern) }),
   fill: (from) => ({ columns: columnList(from.columns), from: one(from.from, ["above", "below", "text"]), text: text(from.text) }),
   filter: (from) => ({
-    column: text(from.column, 200),
-    test: one(from.test, ["inList", "equals", "notEquals", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty", "greaterThan", "lessThan"]),
+    column: text(from.column),
+    test: one(from.test, ["inList", "equals", "notEquals", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty", "greaterThan", "lessThan", "notBefore", "before"]),
     value: text(from.value),
     values: texts(from.values),
     matchCase: flag(from.matchCase),
     keep: flag(from.keep),
   }),
-  sort: (from) => ({ by: list(from.by, (entry) => ({ column: text(bag(entry).column, 200), down: flag(bag(entry).down) }), 20) }),
-  rename: (from) => ({ column: text(from.column, 200), name: text(from.name) }),
-  move: (from) => ({ column: text(from.column, 200), to: whole(from.to, 0, 20_000) }),
-  drop: (from) => ({ columns: texts(from.columns, 20_000) }),
-  layout: (from) => ({ columns: list(from.columns, column, 20_000), dropped: texts(from.dropped, 20_000) }),
-  split: (from) => ({ column: text(from.column, 200), by: text(from.by, 100), at: one(from.at, ["every", "first", "last"]), names: texts(from.names, 50), keep: flag(from.keep) }),
-  join: (from) => ({ columns: texts(from.columns, 5000), by: text(from.by, 100), name: text(from.name), keep: flag(from.keep) }),
-  lookup: (from) => ({ column: text(from.column, 200), table: lookup(from.table), loose: flag(from.loose), otherwise: text(from.otherwise) }),
-  edit: (from) => ({ cells: list(from.cells, (entry) => ({ row: whole(bag(entry).row, 0, 1e9), column: text(bag(entry).column, 200), value: text(bag(entry).value, 1_000_000) }), 1_000_000) }),
-  rows: (from) => ({ drop: list(from.drop, (entry) => whole(entry, 0, 1e9), 10_000_000) }),
+  sort: (from) => ({ by: list(from.by, (entry) => ({ column: text(bag(entry).column), down: flag(bag(entry).down) })) }),
+  rename: (from) => ({ column: text(from.column), name: text(from.name) }),
+  move: (from) => ({ column: text(from.column), to: whole(from.to, 0, 1e9) }),
+  drop: (from) => ({ columns: texts(from.columns) }),
+  layout: (from) => ({ columns: list(from.columns, column), dropped: texts(from.dropped) }),
+  split: (from) => ({ column: text(from.column), by: text(from.by), at: one(from.at, ["every", "first", "last"]), names: texts(from.names), keep: flag(from.keep) }),
+  join: (from) => ({ columns: texts(from.columns), by: text(from.by), name: text(from.name), keep: flag(from.keep) }),
+  lookup: (from) => ({ column: text(from.column), table: lookup(from.table), loose: flag(from.loose), otherwise: text(from.otherwise) }),
+  edit: (from) => ({ cells: list(from.cells, (entry) => ({ row: whole(bag(entry).row, 0, 1e9), column: text(bag(entry).column), value: text(bag(entry).value) })) }),
+  rows: (from) => ({ drop: list(from.drop, (entry) => whole(entry, 0, 1e9)) }),
 };
 
 function step(value: unknown): Step {
   const from = bag(value);
   const kind = one(from.kind, Object.keys(readers) as StepKind[]);
-  return { id: text(from.id, 200), ...(from.off === true && { off: true }), kind, ...readers[kind](from) } as Step;
+  return { id: text(from.id), ...(from.off === true && { off: true }), kind, ...readers[kind](from) } as Step;
 }
 
 /** Steps from a stored draft, or null when they are not what this version writes. */
 export function readSteps(value: unknown): Step[] | null {
   try {
-    return list(value, step, 5000);
+    return list(value, step);
   } catch (error) {
     if (error instanceof Refused) return null;
     throw error;
@@ -225,8 +225,8 @@ export function readSteps(value: unknown): Step[] | null {
 export function readProgramme(value: unknown): Programme | null {
   try {
     const from = bag(value);
-    const steps = list(from.steps, step, 5000).filter((entry) => !isByHand(entry));
-    return { id: text(from.id, 200), name: text(from.name, 200), columns: list(from.columns, column, 20_000), steps };
+    const steps = list(from.steps, step).filter((entry) => !isByHand(entry));
+    return { id: text(from.id), name: text(from.name), columns: list(from.columns, column), steps };
   } catch (error) {
     if (error instanceof Refused) return null;
     throw error;

@@ -340,6 +340,51 @@ test("filters, splits and joins", async ({ page }) => {
   expect(await lines(page)).toEqual(["Who,Town,Pay", '"Ada,Byron",Leeds,30', '"Cy,Ames",Leeds,10']);
 });
 
+test("filters by day, and writes down everything it has changed", async ({ page }) => {
+  await upload(page, file("visits.csv", "Name,Seen\n Milo ,2026-03-02\nRex,03/04/2026\nKiwi,12 March 2026\nBo,soon\n"));
+  await tool(page, "Cells", "Trim whitespace");
+  await apply(page, "Trim whitespace");
+  await page.getByRole("button", { name: "Column options for Seen" }).click();
+  await page.getByRole("menuitem", { name: "Filter by this column" }).click();
+  await label(page).getByRole("combobox", { name: "Condition", exact: true }).selectOption({ label: "is on or after (date)" });
+  await expect(label(page).getByRole("status")).toHaveText("Choose a day to compare with.");
+  await label(page).getByLabel("Date", { exact: true }).fill("2026-03-10");
+  await expect(label(page).getByRole("status")).toHaveText("Matching rows: 1 of 4. Remaining rows: 2.");
+  // The 3rd of April or the 4th of March: that row stays, and the tool says why.
+  await expect(label(page).getByRole("listitem").filter({ hasText: "03/04/2026" })).toContainText(/April.* or March/);
+  await expect(label(page).getByRole("listitem").filter({ hasText: "soon" })).toBeVisible();
+  await settle(page, 300);
+  await shoot(page, "app-filter-date");
+  await apply(page, "Filter rows");
+  await expect(size(page)).toContainText("2 rows");
+  await expect(steps(page).getByText("Keep if Seen is on or after March 10, 2026")).toBeVisible();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const { name, bytes } = await saved(page, () => label(page).getByRole("button", { name: "Save a list of all changes" }).click());
+  expect(name).toBe("visits-changes.csv");
+  expect(bytes.toString("utf8")).toBe('\ufeffStep,Row,Column,Before,After\r\nTrim whitespace,1,Name," Milo ",Milo\r\nFilter rows,1,,Milo | 2026-03-02,\r\nFilter rows,4,,Bo | soon,');
+});
+
+test("does not wait for ever for a search pattern", async ({ page }) => {
+  test.setTimeout(75_000);
+  const problems = watch(page);
+  await upload(page, file("codes.csv", `Name,Code\nMilo,${"a".repeat(64)}!\nRex,aab\n`));
+  await tool(page, "Cells", "Find & replace");
+  await label(page).getByLabel("Regular expression").check();
+  const find = label(page).getByLabel("Find", { exact: true });
+  await find.fill("^(a+)+$");
+  const says = label(page).getByRole("status");
+  await expect(says).toHaveText("This pattern takes too long. Try a simpler one.", { timeout: 30_000 });
+  await expect(label(page).getByRole("button", { name: "Find & replace", exact: true })).toBeDisabled();
+  await shoot(page, "app-slow-pattern");
+  // The file is still open, and the next pattern is tried as usual.
+  await find.fill("a+");
+  await expect(says).toHaveText("2 cells will change.");
+  await apply(page, "Find & replace");
+  await expect(cell(page, 1, 1)).toHaveText("b");
+  expect(await lines(page)).toEqual(["Name,Code", "Milo,!", "Rex,b"]);
+  expect(problems).toEqual([]);
+});
+
 test("looks columns up in another sheet", async ({ page }) => {
   const problems = watch(page);
   await open(page, "orders");

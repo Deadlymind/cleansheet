@@ -48,6 +48,36 @@ test("puts own files into one table and keeps them on the line", async ({ page }
   await expect(page.getByText("The line is empty.")).toBeVisible();
 });
 
+test("washes every worksheet of a workbook", async ({ page }) => {
+  await page.goto("/editor/?sample=orders");
+  const panel = page.getByRole("complementary", { name: "Wash programme" });
+  await page.getByRole("button", { name: "Download", exact: true }).click({ timeout: 20_000 });
+  await panel.getByLabel("All worksheets, each with its own steps").check();
+  const { bytes } = await texts(page, () => panel.getByRole("button", { name: "Download XLSX" }).click());
+  const book = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: bytes });
+  await page.goto("/batch/");
+  await settle(page);
+  await page.locator('input[type="file"]').setInputFiles([book("north.xlsx"), book("south.xlsx")]);
+  const names = page.getByRole("heading", { level: 3 });
+  await expect(names).toHaveText(["north.xlsxQ3 Orders", "north.xlsxSales Reps", "south.xlsxQ3 Orders", "south.xlsxSales Reps"], { timeout: 20_000 });
+  await expect(page.getByText(/rows in, \d+ out/)).toHaveCount(5, { timeout: 20_000 });
+  // Workbooks come out as workbooks, with their sheets together.
+  await expect(page.getByRole("combobox", { name: "Format", exact: true })).toHaveValue("xlsx");
+  await settle(page, 300);
+  await shoot(page, "batch-workbooks");
+  const both = await texts(page, () => page.getByRole("button", { name: "Download all as ZIP" }).click());
+  for (const name of ["north-cleaned.xlsx", "south-cleaned.xlsx"]) expect(both.bytes.includes(name)).toBe(true);
+  // One worksheet comes off, and the ones with the same name go with it.
+  await page.getByRole("button", { name: "Take north.xlsx, Sales Reps off the line" }).click();
+  await page.getByRole("button", { name: "Take them off too" }).click();
+  await expect(names).toHaveText(["north.xlsxQ3 Orders", "south.xlsxQ3 Orders"]);
+  const one = await texts(page, () => page.getByRole("button", { name: "Download north.xlsx, Q3 Orders" }).click());
+  expect(one.name).toBe("north Q3 Orders-cleaned.xlsx");
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect(names).toHaveText(["north.xlsxQ3 Orders", "south.xlsxQ3 Orders"], { timeout: 20_000 });
+});
+
 test("shows the line of another tab", async ({ page, context }) => {
   const names = (tab: typeof page) => tab.getByRole("heading", { level: 3 });
   const add = async (tab: typeof page, name: string) => {

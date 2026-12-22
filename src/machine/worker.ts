@@ -18,6 +18,7 @@ const machine = new Machine(
   (report) => page.postMessage({ report }),
   (version, done) => page.postMessage({ progress: { version, done } }),
   breathe,
+  Date.now(),
 );
 
 page.onmessage = async ({ data: { id, call, in: input } }) => {

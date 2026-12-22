@@ -146,6 +146,11 @@
   font-size: 1.125rem;
   overflow-wrap: anywhere;
 }
+/* The worksheet, when its workbook has more than one */
+.hanging h3 span {
+  display: block;
+  font: 650 1rem/1.35 var(--font-text);
+}
 .hanging-facts {
   margin-top: 3px;
   padding-inline-end: 84px;

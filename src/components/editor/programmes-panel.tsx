@@ -26,7 +26,7 @@ export function ProgrammesPanel({ desk }: { desk: Desk }) {
   const picker = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(() => t("Wash for {name}", { name: desk.file.opened?.file.name.replace(/\.[^.]+$/, "") ?? "" }));
   const nameOf = (index: number) => desk.nameAt(index);
-  const good = desk.steps.flatMap((step, index) => (step.off || isByHand(step) ? [] : [{ step, index }]));
+  const good = desk.steps.flatMap((step, index) => (desk.isOff(step) || isByHand(step) ? [] : [{ step, index }]));
   const byHand = desk.steps.filter((step) => !step.off && isByHand(step)).length;
 
   const keep = async (programme: Programme) => {
@@ -73,7 +73,7 @@ export function ProgrammesPanel({ desk }: { desk: Desk }) {
             onSubmit={(event) => {
               event.preventDefault();
               if (!name.trim() || !desk.shown) return;
-              const steps = desk.steps.map((step) => knowing(step, desk.outcomeOf(step.id)?.learnt));
+              const steps = good.map(({ step }) => knowing(step, desk.outcomeOf(step.id)?.learnt));
               void keep(makeProgramme(newId(), name.trim(), steps, desk.shown.opened.columns));
             }}
           >

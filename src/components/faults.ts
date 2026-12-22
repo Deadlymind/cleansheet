@@ -1,8 +1,11 @@
-/** Says why a file could not be opened, and what to do about it. */
+/** Says why a file could not be opened or made, and what to do about it. */
 import { largestFile } from "@/engine/read";
 import { t } from "@/i18n";
-import { readableSize } from "@/kit";
+import { readableSize, toast } from "@/kit";
+import { counted } from "@/lib/figures";
 import type { Fault } from "@/machine/types";
+
+export const tooLargeText = "An Excel sheet holds at most 1,048,576 rows and 16,384 columns. Choose CSV.";
 
 export function faultText({ problem, detail }: Fault): string {
   switch (problem) {
@@ -24,7 +27,21 @@ export function faultText({ problem, detail }: Fault): string {
       return t("This file has a {ext} extension but is not a valid Excel workbook. If it is a CSV, rename it to .csv.", { ext: detail });
     case "noSheet":
       return t("The workbook has no worksheets with data.");
+    case "tooLarge":
+      return t(tooLargeText);
+    case "tooSlow":
+      return t("A search pattern of this programme takes too long here.");
     case "unexpected":
       return t("Something went wrong while reading this file. Is it a valid CSV or Excel file?");
   }
+}
+
+/** Texts that a workbook could not hold whole are not lost without a word. */
+export function tellCut(cut: number): void {
+  if (!cut) return;
+  toast.warning(t("Excel cannot hold the longest texts"), {
+    id: "cut",
+    description: counted(cut, "{count} cell was cut after 32,767 characters. A CSV file keeps it whole.", "{count} cells were cut after 32,767 characters. A CSV file keeps them whole."),
+    duration: Number.POSITIVE_INFINITY,
+  });
 }

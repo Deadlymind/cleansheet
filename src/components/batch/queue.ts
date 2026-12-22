@@ -1,12 +1,17 @@
-/** Files waiting for the wash. They go in one after the other; changing the programme washes all of them again. */
+/** Tables waiting for the wash. They go in one after the other; changing the programme washes all of them again. */
 import type { Programme } from "@/engine/programme";
 import type { Corner } from "@/engine/table";
 import { faultFrom, type MachineClient } from "@/machine/client";
 import type { Fault, Washed } from "@/machine/types";
 
+/** One cloth on the line: a text file, or one worksheet of a workbook. */
 export type Item = {
   id: string;
   file: File;
+  /** The same for every worksheet of one file. */
+  book: string;
+  /** The worksheet. Empty when it is the only one, and null until the file has been opened. */
+  sheet: string | null;
   /** One of the files that came with the app. */
   sample: boolean;
   state: "waiting" | "washing" | "done" | "failed";
@@ -15,13 +20,20 @@ export type Item = {
   washed: Washed | null;
   fault: Fault | null;
 };
+/** One of the visitor's files. `sheets` names the worksheets that are left on the line, or is null for all of them. */
+export type Own = { file: File; sheets: readonly string[] | null };
 type Machine = Pick<MachineClient, "call">;
 type Words = { language: string; columnName: string };
 
+/** How long a programme with a search pattern may take: some patterns never come to an end. */
+const patienceFor = ({ size }: File): number => 20_000 + size / 1000;
+
 export class Queue {
   private items: readonly Item[] = [];
-  private own: readonly File[] = [];
+  private own: readonly Own[] = [];
   private readonly listeners = new Set<() => void>();
+  /** How many worksheets each file has, by `book`. */
+  private readonly sheets = new Map<string, number>();
   private programme: Programme | null = null;
   private count = 0;
   /** Goes up with every change of programme, so that late answers can be told apart. */
@@ -33,13 +45,15 @@ export class Queue {
     private readonly machine: Machine,
     private readonly words: () => Words,
     samples: readonly { file: File; corner: Corner }[] = [],
+    private readonly patience = patienceFor,
   ) {
-    this.items = samples.map(({ file, corner }) => this.item(file, true, corner));
+    this.items = samples.map(({ file, corner }) => ({ ...this.item(file), sample: true, corner }));
   }
 
-  private item(file: File, sample: boolean, corner: Corner | null = null): Item {
+  private item(file: File, sheet: string | null = null, book?: string): Item {
     this.count += 1;
-    return { id: `f${this.count}`, file, sample, state: "waiting", corner, washed: null, fault: null };
+    const id = `f${this.count}`;
+    return { id, file, book: book ?? id, sheet, sample: false, state: "waiting", corner: null, washed: null, fault: null };
   }
 
   readonly subscribe = (tell: () => void): (() => void) => {
@@ -47,13 +61,19 @@ export class Queue {
     return () => this.listeners.delete(tell);
   };
   readonly look = (): readonly Item[] => this.items;
-  /** The visitor's own files. The list stays the same object until one is added or taken off. */
-  readonly files = (): readonly File[] => this.own;
+  /** The visitor's own files. The list stays the same object until something is added or taken off. */
+  readonly files = (): readonly Own[] => this.own;
 
   private set(items: readonly Item[]): void {
     this.items = items;
-    const own = items.filter(({ sample }) => !sample).map(({ file }) => file);
-    if (own.length !== this.own.length || own.some((file, place) => file !== this.own[place])) this.own = own;
+    const books = [...new Set(items.flatMap(({ book, sample }) => (sample ? [] : [book])))];
+    const own = books.map((book): Own => {
+      const tables = items.filter((item) => item.book === book);
+      const sheets = tables.flatMap(({ sheet }) => (sheet ? [sheet] : []));
+      return { file: tables[0].file, sheets: sheets.length && sheets.length !== this.sheets.get(book) ? sheets : null };
+    });
+    const same = ({ file, sheets }: Own, place: number) => file === this.own[place].file && JSON.stringify(sheets) === JSON.stringify(this.own[place].sheets);
+    if (own.length !== this.own.length || !own.every(same)) this.own = own;
     for (const tell of this.listeners) tell();
   }
   private change(id: string, change: Partial<Item>): void {
@@ -61,16 +81,21 @@ export class Queue {
   }
 
   /** Hangs files on the line. The first own files take the place of the samples. */
-  add(files: readonly File[]): void {
-    const stay = this.items.filter((item) => !item.sample);
+  add(files: readonly (File | Own)[]): void {
+    const fresh = files.flatMap((one) => {
+      const { file, sheets } = one instanceof File ? { file: one, sheets: null } : one;
+      const first = this.item(file, sheets?.[0]);
+      return [first, ...(sheets ?? []).slice(1).map((sheet) => this.item(file, sheet, first.book))];
+    });
     this.forget(this.items.filter((item) => item.sample));
-    this.set([...stay, ...files.map((file) => this.item(file, false))]);
+    this.set([...this.items.filter((item) => !item.sample), ...fresh]);
     this.go();
   }
 
-  remove(id: string): void {
-    this.forget(this.items.filter((item) => item.id === id));
-    this.set(this.items.filter((item) => item.id !== id));
+  remove(ids: readonly string[]): void {
+    const goes = ({ id }: Item) => ids.includes(id);
+    this.forget(this.items.filter(goes));
+    this.set(this.items.filter((item) => !goes(item)));
   }
 
   clear(): void {
@@ -99,33 +124,49 @@ export class Queue {
     if (this.busy) return;
     this.busy = true;
     for (let next = this.items.find(({ state }) => state === "waiting"); next; next = this.items.find(({ state }) => state === "waiting")) {
-      const { id, file } = next;
-      const round = this.round;
+      const { id, book, sheet, file } = next;
+      const { round, programme } = this;
+      const searches = programme?.steps.some((step) => step.kind === "replace" && step.pattern);
       this.change(id, { state: "washing" });
       try {
-        const washed = await this.machine.call("batch", { id, name: file.name, file, ...this.words(), programme: this.programme });
+        const washed = await this.machine.call("batch", { id, book, sheet: sheet || null, name: file.name, file, ...this.words(), programme }, searches ? this.patience(file) : undefined);
         // Taken off the line in the meantime: the machine need not keep it.
         if (!this.items.some((item) => item.id === id)) void this.machine.call("forget", { ids: [id] }).catch(() => undefined);
-        else if (round === this.round) this.change(id, { state: "done", washed, corner: washed.corner.before });
+        else if (round === this.round) this.hang(id, washed);
       } catch (error) {
-        if (round === this.round) this.change(id, { state: "failed", washed: null, fault: faultFrom(error) });
+        const fault = faultFrom(error);
+        // The machine had to be stopped, and everything it had washed went with it.
+        if (fault.problem === "tooSlow") this.set(this.items.map((item) => (item.state === "done" ? { ...item, state: "waiting" } : item)));
+        if (round === this.round) this.change(id, { state: "failed", washed: null, fault });
       }
     }
     this.busy = false;
   }
+
+  /** Puts a clean table on the line. A workbook may turn out to have more of them: they follow right behind the first. */
+  private hang(id: string, washed: Washed): void {
+    const at = this.items.findIndex((item) => item.id === id);
+    const item = this.items[at];
+    const { sheet, sheets, corner } = washed;
+    const several = sheets.length > 1;
+    const others = several && item.sheet === null ? sheets.filter((other) => other !== sheet).map((other) => ({ ...this.item(item.file, other, item.book), sample: item.sample })) : [];
+    this.sheets.set(item.book, sheets.length);
+    this.set([...this.items.slice(0, at), { ...item, sheet: several ? sheet : "", state: "done", washed, corner: corner.before }, ...others, ...this.items.slice(at + 1)]);
+  }
 }
 
-export type Sums = { all: number; done: number; failed: number; rows: { before: number; after: number }; cells: number };
+export type Sums = { files: number; /** Files that are through, whatever came of it. */ through: number; rows: { before: number; after: number }; cells: number };
 export function sumUp(items: readonly Item[]): Sums {
-  const sums: Sums = { all: items.length, done: 0, failed: 0, rows: { before: 0, after: 0 }, cells: 0 };
-  for (const { state, washed } of items) {
-    if (state === "failed") sums.failed += 1;
+  const books = new Map<string, boolean>();
+  const rows = { before: 0, after: 0 };
+  let cells = 0;
+  for (const { book, state, washed } of items) {
+    books.set(book, (books.get(book) ?? true) && (state === "done" || state === "failed"));
     if (state !== "done" || !washed) continue;
-    sums.done += 1;
-    sums.rows.before += washed.rows.before;
-    sums.rows.after += washed.rows.after;
-    sums.cells += cellsCleaned(washed);
+    rows.before += washed.rows.before;
+    rows.after += washed.rows.after;
+    cells += cellsCleaned(washed);
   }
-  return sums;
+  return { files: books.size, through: [...books.values()].filter(Boolean).length, rows, cells };
 }
 export const cellsCleaned = ({ tally }: Washed): number => tally.reduce((sum, { unit, changed }) => sum + (unit === "cells" ? changed : 0), 0);

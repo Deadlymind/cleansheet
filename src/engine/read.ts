@@ -84,7 +84,7 @@ export async function openSource(name: string, bytes: Uint8Array): Promise<Sourc
   } catch (error) {
     throw new ReadError(/password|encrypt/i.test(String(error)) ? "password" : "damaged");
   }
-  const sheets = book.SheetNames.filter((sheet) => book.Sheets[sheet]?.["!ref"] && book.Sheets[sheet]["!data"]?.some((row) => row?.some((cell) => cell && cell.v !== undefined && cell.v !== "")));
+  const sheets = book.SheetNames.filter((sheet) => book.Sheets[sheet]?.["!ref"] && book.Sheets[sheet]["!data"]?.some((row) => row?.some((cell) => cell && cell.v !== undefined && !isBlank(String(cell.v)))));
   if (!sheets.length) throw new ReadError("noSheet");
   return { kind: "book", name, book, sheets };
 }
@@ -133,9 +133,28 @@ async function readText({ name, bytes }: { name: string; bytes: Uint8Array }, re
   const delimitersToGuess = [",", ";", "\t", "|"];
   separator ??= endingOf(name) === ".tsv" ? "\t" : Papa.parse<string[]>(text, { preview: 50, skipEmptyLines: true, delimitersToGuess }).meta.delimiter;
   const { data, errors } = Papa.parse<string[]>(text, { delimiter: separator });
-  const quote = errors.find(({ type }) => type === "Quotes");
-  if (quote && data.length <= 1) throw new ReadError("quotes");
-  return { rows: data, found: { encoding, separator, openQuote: errors.some(({ code }) => code === "MissingQuotes") ? (quote?.row ?? 0) + 1 : 0 } };
+  if (data.length <= 1 && errors.some(({ type }) => type === "Quotes")) throw new ReadError("quotes");
+  const open = errors.find(({ code }) => code === "MissingQuotes");
+  // Cells before the mark may hold line ends themselves, so lines are counted and not rows.
+  const line = open ? text.slice(0, open.index ?? 0).split("\n").length + (named ? 1 : 0) : 0;
+  return { rows: data, found: { encoding, separator, openQuote: line } };
+}
+
+/** What a number format shows: one plain number, or one with signs around it such as $ and %. Null for days, codes and all the rest. */
+type NumberLook = { bare: boolean; percent: boolean; places: number };
+const looks = new Map<string, NumberLook | null>();
+function lookOf(pattern: string): NumberLook | null {
+  let look = looks.get(pattern);
+  if (look === undefined) {
+    // The part for positive numbers, without the room that is left for brackets and signs.
+    const positive = pattern.split(";")[0].replace(/[_*]./g, "");
+    // Texts in quotes, colours and signs of currency say nothing about the digits.
+    const digits = positive.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, "");
+    const one = /^[^0#?.,a-z]*(?:#,##)?0(?:\.(0+))?[^0#?.,a-z]*$/i.exec(digits);
+    look = one && { bare: /^(?:\[[a-z]+\])?(?:#,##)?0(?:\.0+)?$/i.test(positive), percent: digits.includes("%"), places: one[1]?.length ?? 0 };
+    looks.set(pattern, look);
+  }
+  return look;
 }
 
 /** The text of a cell as people see it, except where the format only hides digits. */
@@ -146,11 +165,16 @@ export function textOf(cell: CellObject | undefined, format: (pattern: string, v
   const pattern = typeof cell.z === "string" ? cell.z : "General";
   const exact = String(Number(cell.v.toPrecision(15)));
   if (pattern === "General") return exact;
-  // 1,234.50 is the number 1234.50. The comma is only how the sheet shows it, and digits it hides are kept.
-  const plain = /^(?:#,##)?0(?:\.(0+))?(?:_\)|;|$)/.exec(pattern);
-  if (plain && Math.abs(cell.v) < 1e15) {
-    const shown = cell.v.toFixed(plain[1]?.length ?? 0);
-    return Number(shown) === Number(exact) ? shown : exact;
+  const look = lookOf(pattern);
+  if (look && Math.abs(cell.v) < 1e15) {
+    const whole = Number((look.percent ? cell.v * 100 : cell.v).toPrecision(15));
+    const shown = whole.toFixed(look.places);
+    // Digits that the format hides are kept: 0.125 as 0% shows 13%, and says 12.5%.
+    const hides = Number(shown) !== whole;
+    // 1,234.50 is the number 1234.50. The comma is only how the sheet shows it.
+    if (look.bare) return hides ? exact : shown;
+    const numbers = cell.w?.match(/\d[\d,]*(?:\.\d+)?/g);
+    if (hides && cell.w && numbers?.length === 1 && Math.abs(whole) > 1e-6) return cell.w.replace(numbers[0], String(Math.abs(whole))).trim();
   }
   // Excel shows its usual date and time with two digits for the year and in American order.
   if (/^m\/d\/yy h:mm/.test(pattern)) return format("yyyy-mm-dd hh:mm", cell.v);

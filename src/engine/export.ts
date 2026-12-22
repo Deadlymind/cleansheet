@@ -91,15 +91,30 @@ export function toJson(table: Table, numbers: boolean): string[] {
 /** Excel allows 31 characters and does without a few signs. */
 export const sheetName = (name: string, spare: string): string => name.replace(/[\\/?*[\]:]/g, " ").replace(/^'+|'+$/g, "").trim().slice(0, 31).trim() || spare;
 
-/** The most characters one cell of a workbook can hold. */
+/** What one sheet of a workbook can hold: rows below the headings, columns, and characters in a cell. */
+export const bookRows = 1_048_575;
+export const bookColumns = 16_384;
 const longestCell = 32_767;
+export const fitsBook = (rows: number, columns: number): boolean => rows <= bookRows && columns <= bookColumns;
 
-export async function toBook(sheets: readonly { name: string; table: Table }[], numbers: boolean): Promise<Uint8Array<ArrayBuffer>> {
+/** Why a table cannot be written in the format that was asked for. */
+export class WriteError extends Error {
+  readonly problem = "tooLarge";
+}
+
+/** `cut` counts the texts that were too long for a cell. */
+export async function toBook(sheets: readonly { name: string; table: Table }[], numbers: boolean): Promise<{ bytes: Uint8Array<ArrayBuffer>; cut: number }> {
+  if (!sheets.every(({ table }) => fitsBook(table.rows.length, table.columns.length))) throw new WriteError();
   const XLSX = await import("xlsx");
   const book = XLSX.utils.book_new();
   const used = new Set<string>();
+  let cut = 0;
   for (const { name: wanted, table } of sheets) {
-    const text = (value: string): CellObject => ({ t: "s", v: value.length > longestCell ? value.slice(0, longestCell) : value });
+    const text = (value: string): CellObject => {
+      if (value.length <= longestCell) return { t: "s", v: value };
+      cut += 1;
+      return { t: "s", v: value.slice(0, longestCell) };
+    };
     const numeric = table.cells.map((cells) => numbers && holdsNumbers(cells));
     const cellOf = (value: string, column: number): CellObject | undefined => {
       if (value === "") return undefined;
@@ -118,15 +133,18 @@ export async function toBook(sheets: readonly { name: string; table: Table }[], 
     used.add(name.toLowerCase());
     XLSX.utils.book_append_sheet(book, sheet, name);
   }
-  return new Uint8Array(XLSX.write(book, { bookType: "xlsx", type: "array", compression: true }) as ArrayBuffer);
+  return { bytes: new Uint8Array(XLSX.write(book, { bookType: "xlsx", type: "array", compression: true }) as ArrayBuffer), cut };
 }
 
-/** The most rows a workbook can hold below its headings. */
-export const bookRows = 1_048_575;
+/** A file that was made, and how many of its texts a cell of a workbook could not hold whole. */
+export type Made = { file: Blob; cut: number };
 
-/** A file with the clean table. */
-export async function toFile(sheets: readonly { name: string; table: Table }[], { kind, separator, mark, numbers }: ExportOptions): Promise<Blob> {
+/** A file with the clean table. Only a workbook can hold more than one. */
+export async function toFile(sheets: readonly { name: string; table: Table }[], { kind, separator, mark, numbers }: ExportOptions): Promise<Made> {
   const type = typeFor(kind);
-  if (kind === "xlsx") return new Blob([await toBook(sheets, numbers)], { type });
-  return new Blob(kind === "json" ? toJson(sheets[0].table, numbers) : toText(sheets[0].table, separator, mark), { type });
+  if (kind === "xlsx") {
+    const { bytes, cut } = await toBook(sheets, numbers);
+    return { file: new Blob([bytes], { type }), cut };
+  }
+  return { file: new Blob(kind === "json" ? toJson(sheets[0].table, numbers) : toText(sheets[0].table, separator, mark), { type }), cut: 0 };
 }

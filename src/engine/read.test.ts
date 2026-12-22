@@ -51,6 +51,8 @@ describe("text files", () => {
   });
   it("says from where on a quotation mark is never closed", async () => {
     expect((await read("a.csv", 'A,B\n1,2\n3,"4\n5,6\n')).found.openQuote).toBe(3);
+    // The line in the file, even when a cell before it goes over several lines.
+    expect((await read("a.csv", 'sep=,\nA,B\n1,"2\n\n2"\n3,"4\n5,6\n')).found.openQuote).toBe(6);
   });
 });
 
@@ -88,6 +90,19 @@ describe("workbooks", () => {
     });
     expect((await read("a.xlsx", file)).rows).toEqual([["02134", "1234.50", "1.23456", "2026-03-04", "45%", "TRUE", "$5.00", "12345678901234"]]);
   });
+  it("keeps the digits that a format hides next to a sign", async () => {
+    const file = book([["Share", "Rate", "Money", "Owed", "Named"], [0.125, 0.0725, 5.125, -1234.567, 5.125], [0.5, 0.07, 5, -2, 5]], (sheet) => {
+      for (const row of [2, 3]) {
+        sheet[`A${row}`].z = "0%";
+        sheet[`B${row}`].z = "0.0%";
+        sheet[`C${row}`].z = '"$"#,##0.00';
+        sheet[`D${row}`].z = '#,##0.00_);(#,##0.00)';
+        sheet[`E${row}`].z = '"Q1 "0.00';
+      }
+    });
+    // A text with a number of its own stays the way the sheet shows it.
+    expect((await read("a.xlsx", file)).rows).toEqual([["12.5%", "7.25%", "$5.125", "-1234.567", "Q1 5.13"], ["50%", "7.0%", "$5.00", "-2.00", "Q1 5.00"]]);
+  });
   it("starts at the first worksheet that holds something, wherever the table stands in it", async () => {
     const file = book([[], [null, "Name", "Town"], [null, "Ada", "Leeds"], [], [null, "Bob", null]]);
     expect(await read("a.xlsx", file)).toMatchObject({ names: ["Name", "Town"], rows: [["Ada", "Leeds"], ["", ""], ["Bob", ""]] });
@@ -97,7 +112,8 @@ describe("workbooks", () => {
   });
   it("reads back what the app writes", async () => {
     const table = tableOf(["ZIP", "Sum", "Phone"], [["02134", "12.50", "+12125550143"], ["", "-3", "12"]]);
-    const file = await toBook([{ name: "It's a [test]: of/names that go on and on", table }, { name: "Data", table }, { name: "data", table }], true);
+    const { bytes: file, cut } = await toBook([{ name: "It's a [test]: of/names that go on and on", table }, { name: "Data", table }, { name: "data", table }], true);
+    expect(cut).toBe(0);
     const { Sheets, SheetNames } = XLSX.read(file, { cellNF: true });
     expect(SheetNames).toEqual(["It's a  test   of names that go", "Data", "data (2)"]);
     expect(Sheets.Data.A2).toMatchObject({ t: "s", v: "02134" });

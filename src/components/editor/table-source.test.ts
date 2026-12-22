@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { societyCsv } from "@/engine/sample";
 import type { Step } from "@/engine/steps";
+import { FakeWorker } from "@/machine/fake-worker";
 import type { Ask } from "@/machine/types";
 import { type Seen, TableSource } from "./table-source";
 
@@ -25,7 +26,37 @@ const open = async (text: string, source = new TableSource()) => {
 };
 const upper: Step = { id: "u", kind: "case", columns: ["c0"], mode: "upper", onlyFlat: false };
 
+const pattern = (id: string, find: string): Step => ({ id, kind: "replace", columns: "all", find, replace: "", matchCase: false, wholeCell: false, pattern: true });
+
 describe("the table of the editor", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it("leaves out a search pattern that never comes to an end, and blames no other", async () => {
+    FakeWorker.reset();
+    vi.stubGlobal("Worker", FakeWorker);
+    const quick = pattern("q", "a$");
+    const slow = pattern("s", "slow");
+    FakeWorker.hangs = ({ call, in: input }) => {
+      const { steps, trial } = input as Ask;
+      return call === "show" && [...steps, trial?.step].some((step) => step?.kind === "replace" && step.find === slow.find && !step.off);
+    };
+    const source = await open("Name\nada\n", new TableSource(40));
+    source.show({ ...plain, steps: [quick] });
+    await until(source, ({ ask, busy }) => ask?.steps.length === 1 && !busy);
+    // As a trial it only leaves the table as it was.
+    source.show({ ...plain, steps: [quick], trial: { step: slow, at: 1 } });
+    const tried = await until(source, ({ slow: list, busy }) => list.length > 0 && !busy);
+    expect(tried).toMatchObject({ slow: [slow], fault: null, shown: { trial: null } });
+    expect(source.row(0)?.cells).toEqual(["ad"]);
+    // In the list the steps around it go on working, and nothing has to be waited for a second time.
+    const workers = FakeWorker.made.length;
+    source.show({ ...plain, steps: [quick, slow, upper] });
+    const listed = await until(source, ({ ask, busy }) => ask?.steps.length === 3 && !busy);
+    expect(listed.shown?.outcomes).toMatchObject([{ changed: 1 }, null, { changed: 1 }]);
+    expect(source.row(0)?.cells).toEqual(["AD"]);
+    expect(FakeWorker.made).toHaveLength(workers);
+  });
   it("brings the first rows with the table, and the findings with stains after that", async () => {
     const source = await open(societyCsv());
     const { shown, report } = source.look();

@@ -2,14 +2,14 @@
 import { ChevronDown, Download, FilePlus2, FileX, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { faultText } from "@/components/faults";
+import { faultText, tellCut, tooLargeText } from "@/components/faults";
 import { Peg } from "@/components/line-parts";
 import { SmallCloth } from "@/components/small-cloth";
 import { describe, stepLooks } from "@/components/steps/words";
 import { CareSymbol } from "@/components/symbols";
-import { bookRows, endingFor, exportDefaults, type ExportOptions } from "@/engine/export";
+import { endingFor, exportDefaults, type ExportOptions, fitsBook, type Made } from "@/engine/export";
 import { openProgramme, type Programme } from "@/engine/programme";
-import { acceptedFiles } from "@/engine/read";
+import { acceptedFiles, isBook } from "@/engine/read";
 import { branchFiles } from "@/engine/sample";
 import type { StepKind } from "@/engine/steps";
 import { cornerOf } from "@/engine/table";
@@ -19,16 +19,17 @@ import { amount, counted } from "@/lib/figures";
 import { collect } from "@/lib/hand-over";
 import { keepProgramme, onProgrammes, savedProgrammes } from "@/lib/programmes";
 import { suggestForSociety } from "@/lib/society";
-import { MachineClient } from "@/machine/client";
+import { faultFrom, MachineClient } from "@/machine/client";
 import { useLocale } from "@/use-locale";
-import { cellsCleaned, type Item, Queue, sumUp } from "./queue";
+import { cellsCleaned, type Item, type Own, Queue, sumUp } from "./queue";
 
 const basic = "basic";
 const sampleId = "monthly";
 /** The steps of the basic wash. It takes only those of them that a file needs. */
 const basicSteps = ["letters", "spaces", "fillers", "blankRows", "blankColumns", "phones", "dates", "numbers", "merge", "doubles"] as const;
 const isProgrammeFile = (file: File) => /\.json$/i.test(file.name);
-type Kept = { files: readonly File[]; choice: string; options: ExportOptions; together: boolean; source: boolean };
+/** `options` holds what somebody has chosen. The rest follows from the files. */
+type Kept = { files: readonly Own[]; choice: string; options: Partial<ExportOptions>; together: boolean; source: boolean };
 /** Larger loads are not written to the device's storage. */
 const keptMost = 60 * 1024 * 1024;
 
@@ -50,13 +51,16 @@ export function ManyFiles() {
   const [saved, setSaved] = useState<readonly Programme[] | null>(null);
   const [monthly, setMonthly] = useState<Programme | null>(null);
   const [choice, setChoice] = useState(sampleId);
-  const [options, setOptions] = useState<ExportOptions>(exportDefaults);
+  const [chosen, setOptions] = useState<Partial<ExportOptions>>({});
   const [together, setTogether] = useState(false);
   const [source, setSource] = useState(true);
   const [making, setMaking] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
 
   const samples = items.length > 0 && items.every(({ sample }) => sample);
+  // Workbooks come out as workbooks until somebody chooses something else.
+  const books = own.length > 0 && own.every(({ file }) => isBook(file.name));
+  const options: ExportOptions = { ...exportDefaults, kind: books ? "xlsx" : exportDefaults.kind, ...chosen };
   const sums = sumUp(items);
   const busy = items.some(({ state }) => state === "waiting" || state === "washing");
   const programme = choice === basic ? null : choice === sampleId ? monthly : (saved?.find((one) => one.id === choice) ?? null);
@@ -82,7 +86,7 @@ export function ManyFiles() {
   };
   const intake = useIntake({ accept: `${acceptedFiles},.json`, multiple: true, dropText: t("Drop to hang them on the line"), onFiles: (files) => void take(files) });
 
-  const work = useMemo((): Kept | null => (own.length && own.reduce((sum, { size }) => sum + size, 0) <= keptMost ? { files: own, choice, options, together, source } : null), [own, choice, options, together, source]);
+  const work = useMemo((): Kept | null => (own.length && own.reduce((sum, { file }) => sum + file.size, 0) <= keptMost ? { files: own, choice, options: chosen, together, source } : null), [own, choice, chosen, together, source]);
   const restored = useRef(false);
   const draft = useDraft<Kept>("batch", work, (kept) => {
     if (!Array.isArray(kept.files)) return;
@@ -90,19 +94,26 @@ export function ManyFiles() {
     if (restored.current) queue.clear();
     restored.current = true;
     if (queue.files().length) return;
-    setOptions({ ...exportDefaults, ...kept.options });
+    setOptions({ ...kept.options });
     setTogether(Boolean(kept.together));
     setSource(Boolean(kept.source));
     setChoice(asked() ?? (kept.choice === sampleId ? basic : kept.choice));
-    queue.add(kept.files.filter((file) => file instanceof File));
+    queue.add(kept.files.filter(({ file }) => file instanceof File));
   });
   const clear = () => {
     queue.clear();
     void draft.forget();
   };
-  const remove = (item: Item) => {
-    queue.remove(item.id);
+  const remove = (gone: readonly Item[]) => {
+    queue.remove(gone.map((item) => item.id));
     if (!queue.files().length) void draft.forget();
+  };
+  /** Workbooks that are made alike have a worksheet of the same name each. One word takes all of them off. */
+  const takeOff = (item: Item) => {
+    remove([item]);
+    const { sheet } = item;
+    const alike = sheet ? items.filter((other) => other.sheet === sheet && other.book !== item.book) : [];
+    if (sheet && alike.length) toast.info(t("Took “{name}” off the line", { name: sheet }), { id: "sheet", description: counted(alike.length, "{count} more file has a worksheet of this name.", "{count} more files have a worksheet of this name."), action: { label: t("Take them off too"), onClick: () => remove(alike) } });
   };
 
   useEffect(() => {
@@ -147,31 +158,35 @@ export function ManyFiles() {
     };
   }, [draft.ready, machine, queue]);
 
-  const nameFor = (item: Item) => fileName(t("{name}-cleaned", { name: item.file.name.replace(/\.[^.]+$/, "") }), endingFor(options));
   const clean = items.filter(({ state }) => state === "done");
-  const tooLong = options.kind === "xlsx" && together && sums.rows.after > bookRows;
-  const download = async (work: () => Promise<{ blob: Blob; name: string }>) => {
+  // A workbook keeps its worksheets together. Any other file holds one table.
+  const parcels = options.kind === "xlsx" ? [...new Set(clean.map(({ book }) => book))].map((book) => clean.filter((item) => item.book === book)) : clean.map((item) => [item]);
+  const nameFor = ([{ file, sheet }, ...more]: readonly Item[]) => {
+    const base = file.name.replace(/\.[^.]+$/, "");
+    return fileName(t("{name}-cleaned", { name: sheet && !more.length ? `${base} ${sheet}` : base }), endingFor(options));
+  };
+  const idsOf = (tables: readonly Item[]) => tables.map((item) => item.id);
+  const tooLarge = options.kind === "xlsx" && (together ? !fitsBook(sums.rows.after, 0) : clean.some(({ washed }) => washed && !fitsBook(washed.rows.after, washed.columns.after)));
+  const download = async (name: string, work: () => Promise<Made>) => {
     setMaking(true);
     try {
-      const { blob, name } = await work();
-      save(blob, name);
-    } catch {
-      toast.error(t("The file could not be made."), { description: t("There may be too little memory. Try fewer files at a time.") });
+      const { file, cut } = await work();
+      save(file, name);
+      tellCut(cut);
+    } catch (error) {
+      const fault = faultFrom(error);
+      toast.error(t("The file could not be made."), { description: fault.problem === "tooLarge" ? faultText(fault) : t("There may be too little memory. Try fewer files at a time.") });
     } finally {
       setMaking(false);
     }
   };
-  const downloadOne = (item: Item) => download(async () => ({ blob: await machine.call("take", { id: item.id, options }), name: nameFor(item) }));
-  const downloadAll = () =>
-    download(async () => {
-      if (together) {
-        const { file } = await machine.call("gather", { ids: clean.map((item) => item.id), options, source: source ? t("File") : null, name: t("All files") });
-        return { blob: file, name: fileName(t("All files"), endingFor(options)) };
-      }
-      if (clean.length === 1) return { blob: await machine.call("take", { id: clean[0].id, options }), name: nameFor(clean[0]) };
-      return { blob: await machine.call("bundle", { files: clean.map((item) => ({ id: item.id, name: nameFor(item) })), options }), name: fileName(t("Clean files"), "zip") };
-    });
-  const ready = clean.length > 0 && !busy && !making && !tooLong;
+  const downloadThese = (tables: readonly Item[]) => download(nameFor(tables), () => machine.call("take", { ids: idsOf(tables), options }));
+  const downloadAll = () => {
+    if (together) return download(fileName(t("All files"), endingFor(options)), () => machine.call("gather", { ids: idsOf(clean), options, source: source ? t("File") : null, name: t("All files") }));
+    if (parcels.length === 1) return downloadThese(parcels[0]);
+    return download(fileName(t("Clean files"), "zip"), () => machine.call("bundle", { files: parcels.map((tables) => ({ ids: idsOf(tables), name: nameFor(tables) })), options }));
+  };
+  const ready = clean.length > 0 && !busy && !making && !tooLarge;
   useCommands([
     { id: "add", title: t("Add files"), group: t("File"), keys: "mod+o", run: intake.pick },
     { id: "download", title: t("Download"), group: t("File"), keys: "mod+s", run: () => void downloadAll(), when: ready },
@@ -250,7 +265,7 @@ export function ManyFiles() {
           {items.length ? (
             <ul className="batch-files">
               {items.map((item) => (
-                <Hanging key={item.id} item={item} onRemove={() => remove(item)} onSave={() => void downloadOne(item)} />
+                <Hanging key={item.id} item={item} onRemove={() => takeOff(item)} onSave={() => void downloadThese([item])} />
               ))}
               <li className="hanging">
                 <span className="rope" aria-hidden="true" />
@@ -280,7 +295,7 @@ export function ManyFiles() {
             <select
               className="field"
               value={kind}
-              onChange={({ target: { value } }) => setOptions(value.startsWith("csv") ? { ...options, kind: "csv", separator: value.slice(3) as ExportOptions["separator"] } : { ...options, kind: value as "xlsx" | "json" })}
+              onChange={({ target: { value } }) => setOptions(value.startsWith("csv") ? { kind: "csv", separator: value.slice(3) as ExportOptions["separator"] } : { kind: value as "xlsx" | "json" })}
             >
               <option value="csv,">CSV with commas</option>
               <option value="csv;">CSV with semicolons</option>
@@ -301,13 +316,13 @@ export function ManyFiles() {
           ) : null}
         </fieldset>
         <div className="batch-go">
-          {tooLong ? <p className="batch-long">That is more than the 1,048,575 rows an Excel sheet can hold. Choose CSV.</p> : null}
+          {tooLarge ? <p className="batch-long">{tooLargeText}</p> : null}
           <p role="status" data-user-content="" className="batch-sum">
-            {busy ? t("{done} of {all} files washed", { done: sums.done + sums.failed, all: sums.all }) : sums.all ? `${t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) })}, ${counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")}` : ""}
+            {busy ? t("{done} of {all} files washed", { done: sums.through, all: sums.files }) : sums.files ? `${t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) })}, ${counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")}` : ""}
           </p>
           <button type="button" className={samples ? "btn" : "btn btn-main"} disabled={!ready} onClick={() => void downloadAll()}>
             <Download size={19} aria-hidden="true" />
-            {making ? "Making the file…" : together ? "Download one table" : clean.length === 1 ? "Download" : "Download all as ZIP"}
+            {making ? "Making the file…" : together ? "Download one table" : parcels.length === 1 ? "Download" : "Download all as ZIP"}
           </button>
         </div>
       </div>
@@ -316,15 +331,17 @@ export function ManyFiles() {
 }
 
 function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void; onSave: () => void }) {
-  const { file, state, corner, washed, fault } = item;
+  const { file, sheet, state, corner, washed, fault } = item;
+  const name = sheet ? `${file.name}, ${sheet}` : file.name;
   return (
     <li className="hanging" data-state={state}>
       <span className="rope" aria-hidden="true" />
       <SmallCloth corner={state === "done" && washed ? washed.corner.after : corner} columns={3} clean={state === "done"}>
         {state === "failed" ? <FileX className="hanging-none" size={44} strokeWidth={1.6} /> : null}
       </SmallCloth>
-      <h3 translate="no" title={file.name}>
+      <h3 translate="no" title={name}>
         {file.name}
+        {sheet ? <span>{sheet}</span> : null}
       </h3>
       <div className="hanging-facts" data-user-content="">
         {state === "failed" && fault ? <p className="hanging-fault">{faultText(fault)}</p> : null}
@@ -339,11 +356,11 @@ function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void;
       </div>
       <div className="hanging-buttons">
         {state === "done" ? (
-          <button type="button" className="icon-button" onClick={onSave} aria-label={t("Download {name}", { name: file.name })} title={t("Download")}>
+          <button type="button" className="icon-button" onClick={onSave} aria-label={t("Download {name}", { name })} title={t("Download")}>
             <Download size={19} aria-hidden="true" />
           </button>
         ) : null}
-        <button type="button" className="icon-button" onClick={onRemove} aria-label={t("Take {name} off the line", { name: file.name })} title={t("Take off")}>
+        <button type="button" className="icon-button" onClick={onRemove} aria-label={t("Take {name} off the line", { name })} title={t("Take off")}>
           <X size={19} aria-hidden="true" />
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { endingFor, exportDefaults, fromClipboard, sheetName, toClipboard, toFile, toJson, toText } from "./export";
-import { tableOf } from "./table";
+import { bookRows, endingFor, exportDefaults, fromClipboard, sheetName, toBook, toClipboard, toFile, toJson, toText } from "./export";
+import { openSource, readTable } from "./read";
+import { type Table, tableOf } from "./table";
 
 const table = tableOf(["Name", "Note, long"], [["Ada", 'said "hi"'], ["Bob;", " two\nlines"], ["", "x"]]);
 
@@ -11,7 +12,9 @@ describe("writing files", () => {
     expect(toText(tableOf(["A|B"], [["1"], [""]]), "|", false).join("")).toBe('"A|B"\r\n1\r\n""');
   });
   it("starts with the mark that Excel looks for, exactly once", async () => {
-    const bytes = new Uint8Array(await (await toFile([{ name: "x", table }], exportDefaults)).arrayBuffer());
+    const { file, cut } = await toFile([{ name: "x", table }], exportDefaults);
+    expect(cut).toBe(0);
+    const bytes = new Uint8Array(await file.arrayBuffer());
     expect([...bytes.slice(0, 5)]).toEqual([0xef, 0xbb, 0xbf, 78, 97]);
   });
   it("writes long tables in portions without losing a row", () => {
@@ -25,6 +28,19 @@ describe("writing files", () => {
     const text = toJson(tableOf(["N", "ZIP", 'A "b"'], [["1.50", "02134", "x"], ["", "10115", "7"]]), true).join("");
     expect(JSON.parse(text)).toEqual([{ N: 1.5, ZIP: "02134", 'A "b"': "x" }, { N: "", ZIP: "10115", 'A "b"': 7 }]);
     expect(JSON.parse(toJson(tableOf(["A"], []), true).join(""))).toEqual([]);
+  });
+  it("counts the texts that a workbook cannot hold whole", async () => {
+    const long = "x".repeat(40_000);
+    const { bytes, cut } = await toBook([{ name: "x", table: tableOf(["A", "B"], [[long, "1"], ["short", long]]) }], true);
+    expect(cut).toBe(2);
+    const { table: back } = await readTable(await openSource("x.xlsx", bytes), "x", {}, String);
+    expect(back.cells[0].map((text) => text.length)).toEqual([32_767, 5]);
+  });
+  it("does not write a workbook that Excel cannot open", async () => {
+    const size = bookRows + 1;
+    const huge: Table = { columns: [{ id: "c0", name: "A" }], cells: [new Array<string>(size).fill("1")], rows: new Array<number>(size).fill(0) };
+    const wide = tableOf(Array.from({ length: 16_385 }, (_, index) => String(index)), []);
+    for (const one of [huge, wide]) await expect(toBook([{ name: "x", table: one }], true)).rejects.toMatchObject({ problem: "tooLarge" });
   });
   it("keeps a pasted table in its cells", () => {
     expect(toClipboard(table)).toBe('Name\tNote, long\nAda\tsaid "hi"\nBob;\t" two\nlines"\n\tx');

@@ -11,7 +11,7 @@ import { merger } from "./similar";
 import { type CaseMode, changeCase, type SpaceOptions, trimSpaces } from "./spaces";
 import { type Cells, type Column, type Columns, countValues, isBlank, placeOf, placesOf, type Table, take, uniqueNames, unseen, withCells, without } from "./table";
 
-export type FilterTest = "inList" | "equals" | "notEquals" | "contains" | "notContains" | "startsWith" | "endsWith" | "isEmpty" | "isNotEmpty" | "greaterThan" | "lessThan";
+export type FilterTest = "inList" | "equals" | "notEquals" | "contains" | "notContains" | "startsWith" | "endsWith" | "isEmpty" | "isNotEmpty" | "greaterThan" | "lessThan" | "notBefore" | "before";
 export type SplitAt = "every" | "first" | "last";
 export type SortKey = { column: string; down: boolean };
 export type CellEdit = { row: number; column: string; value: string };
@@ -63,7 +63,7 @@ export type Outcome = {
   gone?: Uint8Array;
   /** The rows stand in another order. */
   moved?: boolean;
-  /** Cells that were left alone because they can be read in two ways. For a look-up: rows with more than one match. */
+  /** Cells that were left alone because they can be read in two ways. For a look-up: rows with more than one match. For a filter: rows that stay because of it. */
   doubtful: number;
   /** Cells that were left alone because they could not be read at all. For a look-up: rows without a match. */
   unread: number;
@@ -265,14 +265,50 @@ function replace(table: Table, job: JobOf<"replace">): Outcome {
   return mapCells(table, job.columns, (value) => value.replace(search, text));
 }
 
-/** Tells for each cell of a column whether it passes. */
-export function tester(job: Omit<JobOf<"filter">, "kind" | "column" | "keep">): (value: string) => boolean {
+/** Which comes first in a column, day or month: what all its clear dates agree on. */
+function orderIn(counts: ReadonlyMap<string, number>): "day" | "month" | null {
+  const evidence: DateEvidence = { dayFirst: 0, monthFirst: 0 };
+  for (const [value, count] of counts) weighDate(value, count, evidence);
+  return agreedOrder(evidence);
+}
+
+type Tester = { passes: (value: string) => boolean; /** The cells nobody can be sure about. */ left?: Left };
+
+/** Compares the dates of a column with one day. Only a date whose two readings lie on different sides of it is in doubt. */
+function dayTester({ test, value: day }: Pick<JobOf<"filter">, "test" | "value">, cells: Cells): Tester | null {
+  const limit = readDate(day);
+  if (!limit?.sure) return null;
+  const from = dayNumber(limit);
+  const counts = countValues(cells);
+  const agreed = orderIn(counts);
+  const good = new Set<string>();
+  const left = { doubtful: new Map<string, number>(), unread: new Map<string, number>() };
+  for (const [value, count] of counts) {
+    if (isBlank(value)) continue;
+    const read = readDate(value, true);
+    if (!read) {
+      left.unread.set(value, count);
+      continue;
+    }
+    const orders: readonly ("day" | "month")[] = agreed ? [agreed] : ["day", "month"];
+    const passes = orders.map((order) => dayNumber(settle(read, order)) >= from === (test === "notBefore"));
+    if (passes.every(Boolean)) good.add(value);
+    else if (passes.some(Boolean)) left.doubtful.set(value, count);
+  }
+  return { passes: (value) => good.has(value), left };
+}
+
+/** Tells for each cell of a column whether it passes. Null when there is nothing to compare with. */
+function tester(job: JobOf<"filter">, cells: Cells): Tester | null {
+  return job.test === "notBefore" || job.test === "before" ? dayTester(job, cells) : { passes: textTester(job, job.test) };
+}
+function textTester(job: JobOf<"filter">, test: Exclude<FilterTest, "notBefore" | "before">): (value: string) => boolean {
   const even = (value: string) => (job.matchCase ? value : value.toLowerCase());
   const target = even(job.value);
   const bare = target.trim();
   const limit = toNumber(job.value);
   const list = new Set(job.values);
-  switch (job.test) {
+  switch (test) {
     case "inList":
       return (value) => list.has(value);
     case "equals":
@@ -293,7 +329,7 @@ export function tester(job: Omit<JobOf<"filter">, "kind" | "column" | "keep">): 
       return (value) => !isBlank(value);
     case "greaterThan":
     case "lessThan": {
-      const sign = job.test === "greaterThan" ? 1 : -1;
+      const sign = test === "greaterThan" ? 1 : -1;
       return (value) => {
         const number = toNumber(value);
         return number !== null && limit !== null && (number - limit) * sign > 0;
@@ -307,7 +343,6 @@ const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /** What to sort a column by: dates by day when it holds dates, otherwise numbers first, then texts. */
 function sorter(cells: Cells): (value: string) => number | string {
-  const evidence: DateEvidence = { dayFirst: 0, monthFirst: 0 };
   let dates = 0;
   let filled = 0;
   const step = Math.max(1, Math.floor(cells.length / 400));
@@ -317,8 +352,7 @@ function sorter(cells: Cells): (value: string) => number | string {
     if (readDate(cells[row])) dates += 1;
   }
   if (filled && dates / filled >= 0.8) {
-    for (const value of cells) weighDate(value, 1, evidence);
-    const order = agreedOrder(evidence) ?? "day";
+    const order = orderIn(countValues(cells)) ?? "day";
     return (value) => {
       const read = readDate(value, true);
       return read ? dayNumber(settle(read, order)) + (read.time ? Number(read.time.replace(/\D/g, "").padEnd(6, "0")) / 1e6 : 0) : value;
@@ -516,9 +550,7 @@ export function run(table: Table, step: Step): Outcome {
     case "dates": {
       const learnt = new Set<Learnt>();
       const done = translate(table, step.columns, (values) => {
-        const evidence: DateEvidence = { dayFirst: 0, monthFirst: 0 };
-        for (const [value, count] of values) weighDate(value, count, evidence);
-        const agreed = agreedOrder(evidence);
+        const agreed = orderIn(values);
         if (agreed) learnt.add(agreed);
         const order = step.order === "auto" ? (agreed ?? step.usual) : step.order;
         return (value) => {
@@ -552,8 +584,14 @@ export function run(table: Table, step: Step): Outcome {
     case "filter": {
       const place = placeOf(table, step.column);
       if (place < 0) return outcome(table, "rows", 0, { missing: [step.column], problem: "noColumn" });
-      const passes = tester(step);
-      return drop(table, pickRows(table, (row) => passes(table.cells[place][row]) !== step.keep));
+      const cells = table.cells[place];
+      const test = tester(step, cells);
+      if (!test) return outcome(table, "rows", 0, { problem: "nothingToFind" });
+      const { passes, left } = test;
+      // A row whose date can be read in two ways stays, whatever the filter does with the others.
+      const picked = pickRows(table, (row) => !left?.doubtful.has(cells[row]) && passes(cells[row]) !== step.keep);
+      const sum = (counts: ReadonlyMap<string, number> | undefined) => [...(counts?.values() ?? [])].reduce((all, count) => all + count, 0);
+      return drop(table, picked, left && { doubtful: sum(left.doubtful), unread: sum(left.unread), left: new Map([[step.column, left]]) });
     }
     case "sort":
       return sort(table, step);

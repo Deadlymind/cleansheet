@@ -63,6 +63,17 @@ describe("programmes", () => {
     expect(openProgramme(writeProgramme(programme))).toEqual({ ...programme });
     expect(openProgramme(`\ufeff${writeProgramme(programme)}`)).toEqual({ ...programme });
   });
+  it("takes back whatever it has written, however long", () => {
+    const long = "x".repeat(40_000);
+    const many: Step[] = [
+      { id: "a", kind: "replace", columns: "all", find: long, replace: long, matchCase: false, wholeCell: false, pattern: false },
+      { id: "b", kind: "merge", column: "c0", groups: [{ to: long, from: Array.from({ length: 120_000 }, (_, index) => `${index}`) }], loose: true },
+      { id: "c", kind: "split", column: "c0", by: long, at: "every", names: Array.from({ length: 60 }, (_, index) => `${index}`), keep: true },
+    ];
+    const made = makeProgramme("p", long, many, [{ id: "c0", name: long }]);
+    expect(JSON.stringify(readSteps(many)) === JSON.stringify(many)).toBe(true);
+    expect(openProgramme(writeProgramme(made))?.name === long).toBe(true);
+  });
   it("refuses files that are not a programme", () => {
     for (const text of ["", "{}", "[1]", '{"type":"cleansheet programme"}', '{"type":"cleansheet programme","id":"x","name":"y","columns":[],"steps":[{"id":"1","kind":"explode"}]}', '{"type":"cleansheet programme","id":"x","name":"y","columns":[],"steps":[{"id":"1","kind":"case","columns":"all","mode":"shout","onlyFlat":true}]}']) expect(openProgramme(text)).toBeNull();
   });

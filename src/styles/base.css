@@ -349,6 +349,14 @@ select.field {
 [dir="rtl"] select.field {
   background-position: left 14px center;
 }
+/* Phones give days a width and a centre of their own. */
+input[type="date"].field {
+  appearance: none;
+  min-width: 0;
+}
+input[type="date"].field::-webkit-date-and-time-value {
+  text-align: start;
+}
 .field::placeholder {
   color: var(--ink-2);
   opacity: 1;

@@ -1,7 +1,7 @@
 /** Puts steps into words: what each kind is called, what it is about, and what it did. */
 import type { SymbolName } from "@/components/symbols";
-import { type DateFormat, writeDate } from "@/engine/dates";
-import { type FilterTest, type Job, type StepKind, type Unit } from "@/engine/steps";
+import { type DateFormat, readDate, settle, writeDate } from "@/engine/dates";
+import type { FilterTest, Job, JobOf, StepKind, Unit } from "@/engine/steps";
 import type { CaseMode } from "@/engine/spaces";
 import type { Columns } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
@@ -49,6 +49,8 @@ export const testNames: Record<FilterTest, string> = {
   isNotEmpty: "is not empty",
   greaterThan: "is greater than (number)",
   lessThan: "is less than (number)",
+  notBefore: "is on or after (date)",
+  before: "is before (date)",
 };
 
 const listed = (names: readonly string[]): string => new Intl.ListFormat(locale(), { type: "unit", style: "short" }).format(names);
@@ -66,6 +68,16 @@ export type NameOf = (id: string) => string;
 export function columnsText(columns: Columns, nameOf: NameOf): string {
   if (columns === "all") return t("All columns");
   return columns.length <= 3 ? listed(columns.map(nameOf)) : plural(columns.length, "{count} column", "{count} columns");
+}
+
+/** A condition of a filter as part of a sentence. */
+function conditionText({ test, value, values }: JobOf<"filter">, column: string): string {
+  if (test === "inList") return t("{column} is one of {values}", { column, values: `${listed(values.slice(0, 3).map((entry) => (entry ? quoted(entry) : t("(empty)"))))}${values.length > 3 ? "…" : ""}` });
+  const day = test === "notBefore" || test === "before" ? readDate(value) : null;
+  if (day) return t(test === "before" ? "{column} is before {day}" : "{column} is on or after {day}", { column, day: writeDate(settle(day, "day"), "long", locale(), false) });
+  // The words in brackets help to choose a condition. Here the value speaks for itself.
+  const words = `${column} ${t(testNames[test]).replace(/\s*[(（][^)）]*[)）]$/, "")}`;
+  return test === "isEmpty" || test === "isNotEmpty" ? words : `${words} ${quoted(value)}`;
 }
 
 /** What a step is about, in one short line. */
@@ -97,10 +109,8 @@ export function describe(job: Job, nameOf: NameOf): string {
     }
     case "replace":
       return t("{old} becomes {new}", { old: job.find ? quoted(job.find) : t("(empty)"), new: job.replace ? quoted(job.replace) : t("(empty)") });
-    case "filter": {
-      const value = job.test === "inList" ? listed(job.values.slice(0, 3).map((entry) => (entry ? quoted(entry) : t("(empty)")))) : job.test === "isEmpty" || job.test === "isNotEmpty" ? "" : quoted(job.value);
-      return `${nameOf(job.column)} ${t(testNames[job.test])}${value && ` ${value}`}`;
-    }
+    case "filter":
+      return t(job.keep ? "Keep if {condition}" : "Remove if {condition}", { condition: conditionText(job, nameOf(job.column)) });
     case "sort":
       return listed(job.by.map(({ column, down }) => `${nameOf(column)} ${down ? "Z–A" : "A–Z"}`));
     case "rename":

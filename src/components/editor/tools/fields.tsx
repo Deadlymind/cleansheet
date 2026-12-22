@@ -77,8 +77,8 @@ export function Check({ checked, onChange, children, note }: { checked: boolean;
   );
 }
 
-type TextProps = { label: string; value: string; onChange: (value: string) => void; note?: string; fault?: string; placeholder?: string; inputMode?: "tel" | "numeric"; /** Stands behind the field and cannot be changed. */ ending?: string };
-export function TextLine({ label, value, onChange, note, fault, placeholder, inputMode, ending }: TextProps) {
+type TextProps = { label: string; value: string; onChange: (value: string) => void; note?: string; fault?: string; placeholder?: string; inputMode?: "tel" | "numeric" | "decimal"; /** Stands behind the field and cannot be changed. */ ending?: string; /** The value is a day, written as 2026-12-31. */ day?: boolean };
+export function TextLine({ label, value, onChange, note, fault, placeholder, inputMode, ending, day }: TextProps) {
   const id = useId();
   const more = fault || note;
   return (
@@ -87,7 +87,7 @@ export function TextLine({ label, value, onChange, note, fault, placeholder, inp
         {label}
       </label>
       <span className="field-line" data-user-content="">
-        <input id={id} className="field" value={value} placeholder={placeholder} inputMode={inputMode} autoComplete="off" spellCheck={false} dir="auto" aria-invalid={fault ? true : undefined} aria-describedby={more ? `${id}-more` : undefined} onChange={(event) => onChange(event.target.value)} />
+        <input id={id} type={day ? "date" : "text"} className="field" value={value} placeholder={placeholder} inputMode={inputMode} autoComplete="off" spellCheck={false} dir="auto" aria-invalid={fault ? true : undefined} aria-describedby={more ? `${id}-more` : undefined} onChange={(event) => onChange(event.target.value)} />
         {ending ? <span className="field-end">{ending}</span> : null}
       </span>
       {more ? (

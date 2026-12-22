@@ -108,6 +108,23 @@ describe("rows", () => {
     expect(filter({ test: "isEmpty" })).toEqual([3]);
     expect(filter({ test: "startsWith", value: "le" })).toEqual([0, 2]);
   });
+  it("filters by day, and lets rows stay whose date nobody can be sure about", () => {
+    const from = table("Day\n2026-03-01\n03/04/2026\n12 March 2026\n05/01/2026\nsoon\n");
+    const filter = (test: "notBefore" | "before", value: string, keep = true, all = from) => apply(all, { kind: "filter", column: "c0", test, value, values: [], matchCase: false, keep });
+    const late = filter("notBefore", "2026-03-10");
+    // 03/04 is the 4th of March or the 3rd of April, and 05/01 the 1st of May or the 5th of January.
+    expect(late.table.rows).toEqual([1, 2, 3]);
+    expect(late).toMatchObject({ changed: 2, doubtful: 2, unread: 1 });
+    expect([...(late.left?.get("c0")?.doubtful.keys() ?? [])]).toEqual(["03/04/2026", "05/01/2026"]);
+    expect(filter("notBefore", "2026-03-10", false).table.rows).toEqual([0, 1, 3, 4]);
+    // From the 1st of June on neither of them is in doubt.
+    expect(filter("before", "2026-06-01")).toMatchObject({ changed: 1, doubtful: 0 });
+    // One date that only has one reading settles all the others.
+    const clear = table("Day\n03/04/2026\n13/01/2026\n05/01/2026");
+    expect(filter("notBefore", "2026-03-10", true, clear)).toMatchObject({ doubtful: 0, changed: 2 });
+    expect(filter("notBefore", "2026-03-10", true, clear).table.rows).toEqual([0]);
+    expect(filter("before", "some day")).toMatchObject({ changed: 0, problem: "nothingToFind" });
+  });
   it("sorts numbers before texts and leaves empty cells last", () => {
     const from = tableOf(["A"], [["item 10"], ["1,200"], [""], ["80"], ["item 2"], ["Zoë"], ["zoe"]]);
     const sort = (down: boolean) => apply(from, { kind: "sort", by: [{ column: "c0", down }] }).table.cells[0];

@@ -35,10 +35,11 @@ export function readNumber(value: string): NumberRead | null {
   let text = value.trim();
   if (text === "" || text.length > 40 || !/\d/.test(text)) return null;
   let minus = false;
-  const brackets = /^\((.+)\)$/.exec(text);
+  // Accountants put what is owed in brackets: (5.00), ($5.00) or $(5.00).
+  const brackets = /^([^()\d]*)\(([^()]+)\)$/.exec(text);
   if (brackets) {
     minus = true;
-    text = brackets[1].trim();
+    text = (brackets[1] + brackets[2]).trim();
   }
   const parts = /^([^\d.,+\-−]*)([+\-−]?)\s*([^\d.,+\-−]*)([\d.,][\d.,\s'’\u00a0\u2009\u202f]*?)(e[+-]?\d{1,3})?\s*([^\d.,]*?)(-?)$/i.exec(text);
   if (!parts) return null;
