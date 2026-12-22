@@ -1,0 +1,308 @@
+"use client";
+import { Download, FilePlus2, FileX, X } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { faultText } from "@/components/faults";
+import { SmallCloth } from "@/components/small-cloth";
+import { describe, stepLooks } from "@/components/steps/words";
+import { CareSymbol } from "@/components/symbols";
+import { bookRows, endingFor, exportDefaults, type ExportOptions } from "@/engine/export";
+import { openProgramme, type Programme } from "@/engine/programme";
+import { acceptedFiles } from "@/engine/read";
+import { branchFiles } from "@/engine/sample";
+import { cornerOf } from "@/engine/table";
+import { locale, t } from "@/i18n";
+import { fileName, save, toast, useCommands, useDraft, useIntake } from "@/kit";
+import { amount, counted } from "@/lib/figures";
+import { collect } from "@/lib/hand-over";
+import { keepProgramme, onProgrammes, savedProgrammes } from "@/lib/programmes";
+import { monthlyProgramme, suggestForSociety } from "@/lib/society";
+import { MachineClient } from "@/machine/client";
+import { useLocale } from "@/use-locale";
+import { cellsCleaned, type Item, Queue, sumUp } from "./queue";
+
+const basic = "basic";
+const sampleId = "monthly";
+/** The steps of the basic wash. It takes only those of them that a file needs. */
+const basicSteps = ["letters", "spaces", "fillers", "blankRows", "blankColumns", "phones", "dates", "numbers", "merge", "doubles"] as const;
+const isProgrammeFile = (file: File) => /\.json$/i.test(file.name);
+type Kept = { files: readonly File[]; choice: string; options: ExportOptions; together: boolean; source: boolean };
+/** Larger loads are not written to the device's storage. */
+const keptMost = 60 * 1024 * 1024;
+
+function make() {
+  const machine = new MachineClient();
+  const samples = branchFiles().map(({ name, table, text }) => ({ file: new File([text], name, { type: "text/csv" }), corner: cornerOf(table) }));
+  return { machine, queue: new Queue(machine, () => ({ language: locale(), columnName: t("Column {index}") }), samples) };
+}
+
+export function ManyFiles() {
+  useLocale();
+  const id = useId();
+  const [{ machine, queue }] = useState(make);
+  const items = useSyncExternalStore(queue.subscribe, queue.look, queue.look);
+  const own = useSyncExternalStore(queue.subscribe, queue.files, queue.files);
+  const [saved, setSaved] = useState<readonly Programme[] | null>(null);
+  const [monthly, setMonthly] = useState<Programme | null>(null);
+  const [choice, setChoice] = useState(sampleId);
+  const [options, setOptions] = useState<ExportOptions>(exportDefaults);
+  const [together, setTogether] = useState(false);
+  const [source, setSource] = useState(true);
+  const [making, setMaking] = useState(false);
+
+  const samples = items.length > 0 && items.every(({ sample }) => sample);
+  const sums = sumUp(items);
+  const busy = items.some(({ state }) => state === "waiting" || state === "washing");
+  const programme = choice === basic ? null : choice === sampleId ? monthly : (saved?.find((one) => one.id === choice) ?? null);
+
+  const add = (files: readonly File[]) => {
+    // The sample programme knows the samples only.
+    if (choice === sampleId) setChoice(basic);
+    queue.add(files);
+  };
+  const take = async (files: readonly File[]) => {
+    const tables = files.filter((file) => !isProgrammeFile(file));
+    for (const file of files.filter(isProgrammeFile)) {
+      const read = openProgramme(await file.text());
+      if (!read) {
+        toast.error(t("{name} is not a CleanSheet programme.", { name: file.name }));
+        continue;
+      }
+      await keepProgramme(read).catch(() => undefined);
+      setSaved((list) => [read, ...(list ?? []).filter((one) => one.id !== read.id)]);
+      setChoice(read.id);
+    }
+    if (tables.length) add(tables);
+  };
+  const intake = useIntake({ accept: `${acceptedFiles},.json`, multiple: true, dropText: t("Drop to hang them on the line"), onFiles: (files) => void take(files) });
+
+  const work = useMemo((): Kept | null => (own.length && own.reduce((sum, { size }) => sum + size, 0) <= keptMost ? { files: own, choice, options, together, source } : null), [own, choice, options, together, source]);
+  const draft = useDraft<Kept>("batch", work, (kept) => {
+    if (queue.files().length || !Array.isArray(kept.files)) return;
+    setOptions({ ...exportDefaults, ...kept.options });
+    setTogether(Boolean(kept.together));
+    setSource(Boolean(kept.source));
+    setChoice(kept.choice === sampleId ? basic : kept.choice);
+    queue.add(kept.files.filter((file) => file instanceof File));
+  });
+  const clear = () => {
+    queue.clear();
+    void draft.forget();
+  };
+  const remove = (item: Item) => {
+    queue.remove(item.id);
+    if (!queue.files().length) void draft.forget();
+  };
+
+  useEffect(() => {
+    let current = true;
+    const look = () => void savedProgrammes().then((list) => current && setSaved(list));
+    look();
+    const stop = onProgrammes(look);
+    return () => {
+      current = false;
+      stop();
+      queue.clear();
+      machine.close();
+    };
+  }, [machine, queue]);
+  // Files that another page of this app brought along come first, then the work from last time, then a sample.
+  useEffect(() => {
+    const brought = collect();
+    if (!brought.length) return;
+    queue.add(brought);
+    void Promise.resolve().then(() => setChoice(basic));
+  }, [queue]);
+  useEffect(() => queue.use(programme), [queue, programme]);
+  useEffect(() => {
+    if (!draft.ready || queue.files().length) return;
+    let current = true;
+    suggestForSociety(machine)
+      .then((suggested) => current && setMonthly(monthlyProgramme(suggested)))
+      .catch(() => queue.go());
+    return () => {
+      current = false;
+    };
+  }, [draft.ready, machine, queue]);
+
+  const nameFor = (item: Item) => fileName(t("{name}-cleaned", { name: item.file.name.replace(/\.[^.]+$/, "") }), endingFor(options));
+  const clean = items.filter(({ state }) => state === "done");
+  const tooLong = options.kind === "xlsx" && together && sums.rows.after > bookRows;
+  const download = async (work: () => Promise<{ blob: Blob; name: string }>) => {
+    setMaking(true);
+    try {
+      const { blob, name } = await work();
+      save(blob, name);
+    } catch {
+      toast.error(t("The file could not be made."), { description: t("There may be too little memory. Try fewer files at a time.") });
+    } finally {
+      setMaking(false);
+    }
+  };
+  const downloadOne = (item: Item) => download(async () => ({ blob: await machine.call("take", { id: item.id, options }), name: nameFor(item) }));
+  const downloadAll = () =>
+    download(async () => {
+      if (together) {
+        const { file } = await machine.call("gather", { ids: clean.map((item) => item.id), options, source: source ? t("File") : null, name: t("All files") });
+        return { blob: file, name: fileName(t("All files"), endingFor(options)) };
+      }
+      if (clean.length === 1) return { blob: await machine.call("take", { id: clean[0].id, options }), name: nameFor(clean[0]) };
+      return { blob: await machine.call("bundle", { files: clean.map((item) => ({ id: item.id, name: nameFor(item) })), options }), name: fileName(t("Clean files"), "zip") };
+    });
+  const ready = clean.length > 0 && !busy && !making && !tooLong;
+  useCommands([
+    { id: "add", title: t("Add files"), group: t("File"), keys: "mod+o", run: intake.pick },
+    { id: "download", title: t("Download"), group: t("File"), keys: "mod+s", run: () => void downloadAll(), when: ready },
+    { id: "clear", title: t("Take all files off the line"), group: t("File"), run: clear, when: items.length > 0 },
+  ]);
+
+  const nameOf = (column: string) => programme?.columns.find((one) => one.id === column)?.name ?? "";
+  const kind = options.kind === "csv" ? `csv${options.separator}` : options.kind;
+  return (
+    <div className="batch">
+      {intake.field}
+      <div className="batch-words">
+        <h1>Many files, one wash</h1>
+        <div>
+          <p>Hang up as many tables as you like. They all get the same programme, and every file tells you what came out of it.</p>
+          <div className="batch-buttons">
+            <button type="button" className={samples || !items.length ? "btn btn-main" : "btn"} onClick={intake.pick}>
+              <FilePlus2 size={19} aria-hidden="true" />
+              Add your files
+            </button>
+            {items.length > 0 && !samples ? (
+              <button type="button" className="btn" onClick={clear}>
+                Clear the line
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="batch-body">
+        <section className="batch-label" aria-label="Wash programme">
+          <h2 id={`${id}-programme`}>Wash programme</h2>
+          <select aria-labelledby={`${id}-programme`} className="field" value={choice} onChange={(event) => setChoice(event.target.value)} data-user-content="">
+            <option value={basic}>{t("Basic wash")}</option>
+            {monthly ? <option value={sampleId}>{t("Sample: the sock society’s monthly list")}</option> : null}
+            {saved?.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </select>
+          <p className="batch-note">{choice === basic ? "Every file gets what it needs: only steps that lose nothing and leave nothing to guess." : "The same steps for every file. Columns are found by their headings, wherever they stand."}</p>
+          <ul className="batch-steps" data-user-content="">
+            {programme
+              ? programme.steps.map((step) => (
+                  <li key={step.id}>
+                    <CareSymbol name={stepLooks[step.kind].symbol} size={28} />
+                    <span>
+                      {t(stepLooks[step.kind].name)} <small>{describe(step, nameOf)}</small>
+                    </span>
+                  </li>
+                ))
+              : basicSteps.map((step) => (
+                  <li key={step}>
+                    <CareSymbol name={stepLooks[step].symbol} size={28} />
+                    <span>{t(stepLooks[step].name)}</span>
+                  </li>
+                ))}
+          </ul>
+          <p className="batch-note">
+            <Link href="/editor/">Make your own programme in the editor</Link>
+          </p>
+        </section>
+
+        <section className="batch-line" aria-label="Files">
+          {items.length ? (
+            <ul className="batch-files">
+              {items.map((item) => (
+                <Hanging key={item.id} item={item} onRemove={() => remove(item)} onSave={() => void downloadOne(item)} />
+              ))}
+            </ul>
+          ) : (
+            <div className="batch-empty">
+              <span className="rope" aria-hidden="true" />
+              <p>The line is empty. Add files or drop them anywhere on this page.</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="batch-out">
+        <p role="status" data-user-content="" className="batch-sum">
+          {busy ? t("{done} of {all} files washed", { done: sums.done + sums.failed, all: sums.all }) : sums.all ? `${t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) })}, ${counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")}` : ""}
+        </p>
+        <fieldset className="batch-options">
+          <legend className="hidden-text">Files to download</legend>
+          <label>
+            <span className="hidden-text">Format</span>
+            <select
+              className="field"
+              value={kind}
+              onChange={({ target: { value } }) => setOptions(value.startsWith("csv") ? { ...options, kind: "csv", separator: value.slice(3) as ExportOptions["separator"] } : { ...options, kind: value as "xlsx" | "json" })}
+            >
+              <option value="csv,">CSV with commas</option>
+              <option value="csv;">CSV with semicolons</option>
+              <option value={"csv\t"}>TSV with tabs</option>
+              <option value="xlsx">Excel workbook</option>
+              <option value="json">JSON</option>
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={together} onChange={(event) => setTogether(event.target.checked)} />
+            All in one table
+          </label>
+          {together ? (
+            <label className="check">
+              <input type="checkbox" checked={source} onChange={(event) => setSource(event.target.checked)} />
+              Name the file in a column
+            </label>
+          ) : null}
+        </fieldset>
+        <button type="button" className={samples ? "btn" : "btn btn-main"} disabled={!ready} onClick={() => void downloadAll()}>
+          <Download size={19} aria-hidden="true" />
+          {making ? "Making the file…" : together ? "Download one table" : clean.length === 1 ? "Download" : "Download all as ZIP"}
+        </button>
+        {tooLong ? <p className="batch-long">That is more than the 1,048,575 rows an Excel sheet can hold. Choose CSV.</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void; onSave: () => void }) {
+  const { file, state, corner, washed, fault } = item;
+  return (
+    <li className="hanging" data-state={state}>
+      <span className="rope" aria-hidden="true" />
+      <SmallCloth corner={state === "done" && washed ? washed.corner.after : corner} columns={3} clean={state === "done"}>
+        {state === "failed" ? <FileX className="hanging-none" size={44} strokeWidth={1.6} /> : null}
+      </SmallCloth>
+      <h3 translate="no" title={file.name}>
+        {file.name}
+      </h3>
+      <div className="hanging-facts" data-user-content="">
+        {state === "failed" && fault ? <p className="hanging-fault">{faultText(fault)}</p> : null}
+        {state === "waiting" || state === "washing" ? <p>{state === "washing" ? t("Washing…") : t("Waiting")}</p> : null}
+        {state === "done" && washed ? (
+          <>
+            <p>{t("{before} rows in, {after} out", { before: amount(washed.rows.before), after: amount(washed.rows.after) })}</p>
+            <p>{counted(cellsCleaned(washed), "{count} cell cleaned", "{count} cells cleaned")}</p>
+            {washed.missing.length ? <p className="hanging-missing">{t("Not found: {names}", { names: new Intl.ListFormat(locale(), { type: "unit" }).format(washed.missing) })}</p> : null}
+          </>
+        ) : null}
+      </div>
+      <div className="hanging-buttons">
+        {state === "done" ? (
+          <button type="button" className="icon-button" onClick={onSave} aria-label={t("Download {name}", { name: file.name })} title={t("Download")}>
+            <Download size={19} aria-hidden="true" />
+          </button>
+        ) : null}
+        <button type="button" className="icon-button" onClick={onRemove} aria-label={t("Take {name} off the line", { name: file.name })} title={t("Take off")}>
+          <X size={19} aria-hidden="true" />
+        </button>
+      </div>
+    </li>
+  );
+}

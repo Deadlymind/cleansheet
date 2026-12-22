@@ -1,0 +1,1069 @@
+/* The home page */
+
+/* 1. The washing line */
+.hero {
+  --handle: 116px;
+  --row: 38px;
+  --head: 52px;
+  --hem: 36px;
+  overflow-x: clip;
+  padding-bottom: clamp(40px, 5vw, 72px);
+}
+.hero-words {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: clamp(10px, 1.5vw, 20px) var(--gutter) 0;
+}
+.hero h1 {
+  font-size: clamp(3.4rem, 7.9vw, 7.5rem);
+  line-height: 0.95;
+}
+.hero-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px clamp(28px, 4vw, 64px);
+  margin-top: clamp(14px, 1.5vw, 22px);
+}
+.hero-start p {
+  max-width: 56ch;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.hero-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 14px 12px;
+  flex: none;
+  max-width: 100%;
+}
+
+/* Two ropes in a loop over two pulleys. The upper one has the handle, the lower one the washing. */
+.line {
+  position: relative;
+  margin-top: clamp(20px, 2vw, 30px);
+  direction: ltr;
+  container-type: inline-size;
+  --spot: var(--held, var(--at));
+}
+.rope-pull {
+  top: 19px;
+  inset-inline: 0;
+}
+.rope-pull::before {
+  mask-position: calc(var(--spot) / 7 * (100cqw - 2 * 44px - var(--handle))) 0;
+  transition: mask-position var(--time) linear;
+}
+.pulley {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  width: 54px;
+  height: 54px;
+  rotate: calc(var(--spot) * 100deg);
+  transition: rotate var(--time) linear;
+}
+.pulley-near {
+  left: -27px;
+}
+.pulley-far {
+  right: -27px;
+}
+.track {
+  position: relative;
+  z-index: 3;
+  height: 46px;
+  margin-inline: 44px;
+  cursor: pointer;
+}
+.knot {
+  position: absolute;
+  top: 15.5px;
+  left: calc(var(--handle) / 2 + var(--n) / 7 * (100% - var(--handle)) - 7.5px);
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--rope-ink);
+  border-radius: 50%;
+  background: var(--rope);
+  pointer-events: none;
+  transition: background-color 0.2s;
+}
+.knot[data-done] {
+  background: var(--mint);
+}
+.handle {
+  position: absolute;
+  top: 0;
+  left: calc(var(--spot) / 7 * (100% - var(--handle)));
+  display: grid;
+  place-items: center;
+  width: var(--handle);
+  height: 46px;
+  border-radius: 23px;
+  background: var(--blue);
+  color: var(--on-blue);
+  box-shadow: 0 4px 0 var(--blue-edge);
+  font: 750 17px/1 var(--font-text);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  transition: left var(--time) linear;
+}
+/* Ribs for the fingers */
+.handle::before,
+.handle::after {
+  content: "";
+  position: absolute;
+  top: 15px;
+  bottom: 15px;
+  width: 8px;
+  border-inline: 2.5px solid currentColor;
+}
+.handle::before {
+  inset-inline-start: 17px;
+}
+.handle::after {
+  inset-inline-end: 17px;
+}
+.line[data-held] .handle {
+  cursor: grabbing;
+}
+.line[data-held] :is(.handle, .pulley),
+.line[data-held] .rope-pull::before {
+  transition: none;
+}
+/* Before anybody has touched it, the handle shows once which way it goes. */
+@keyframes nudge {
+  50% {
+    translate: 16px 0;
+  }
+}
+.line:not([data-playing]) .handle[aria-valuenow="0"] {
+  animation: nudge 0.55s ease-in-out 0.9s 2;
+}
+
+.line-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  align-items: start;
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin: 21px auto 0;
+  padding-inline: var(--gutter);
+  min-height: calc(var(--head) + 11 * var(--row) + var(--hem) + 34px);
+}
+.cloth {
+  position: relative;
+  container-type: inline-size;
+}
+.cloth-body,
+.cloth-shadow {
+  display: grid;
+}
+.cloth-body {
+  position: relative;
+}
+.cloth-shadow {
+  position: absolute;
+  inset: 20px -15px -20px 15px;
+}
+.cloth-shadow .span {
+  background: var(--sky-2);
+}
+.span {
+  position: relative;
+  transform-origin: 0 0;
+  transform: translateY(calc(var(--y) * 1cqw + var(--dy, 0px))) matrix(1, calc(var(--slope) + var(--ds, 0)), var(--lean, 0), 1, 0, 0);
+}
+.strip {
+  background: var(--linen);
+  border-inline-end: 1px solid var(--weave);
+}
+.strip:last-child {
+  border: 0;
+}
+/* Between two pegs the edge of the cloth hangs through and shows the sky. */
+.strip::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  inset-inline: 9px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sky);
+}
+.strip > .rope {
+  top: -4px;
+  inset-inline: -1px;
+}
+.rope-before,
+.rope-after {
+  top: -4px;
+  width: 60vw;
+}
+.rope-before {
+  right: 100%;
+  transform-origin: 100% 50%;
+  transform: translateY(var(--dy, 0px)) skewY(1deg);
+}
+.rope-after {
+  left: 100%;
+  transform-origin: 0 50%;
+  transform: translateY(var(--dy, 0px)) skewY(-1deg);
+}
+.cloth-peg {
+  position: absolute;
+  z-index: 2;
+  top: -17px;
+  left: var(--x);
+  translate: -50% 0;
+  transform: translateY(calc(var(--y) * 1cqw + var(--dy, 0px)));
+}
+.cloth-peg .peg {
+  rotate: var(--turn);
+}
+.strip-head {
+  display: flex;
+  align-items: flex-end;
+  height: var(--head);
+  padding: 0 14px 9px 18px;
+  border-bottom: 5px double var(--blue);
+  font: 700 17px/1.1 var(--font-head);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.strip-head[data-number] {
+  justify-content: flex-end;
+}
+/* The hem of a kitchen towel: a broad stripe, a thin one, and stitches */
+.strip-hem {
+  position: relative;
+  height: var(--hem);
+  background: linear-gradient(var(--blue) 7px, transparent 7px 11px, var(--blue) 11px 13px, transparent 13px);
+}
+.strip-hem::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 9px;
+  border-top: 2px dashed var(--line);
+}
+
+.cell {
+  position: relative;
+  height: var(--row);
+  padding: 0 14px 0 18px;
+  box-shadow: inset 0 -1px 0 var(--weave);
+  font-size: 16px;
+  font-weight: 550;
+  line-height: calc(var(--row) - 1px);
+  white-space: pre;
+  transition:
+    height 0.28s ease 0.3s,
+    opacity 0.2s ease 0.24s,
+    background-color 0.2s;
+}
+.cell[data-number] {
+  text-align: end;
+}
+.cell[data-gone] {
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  box-shadow: none;
+}
+.cell[data-mark="double"] {
+  background: var(--red-wash);
+}
+.cell[data-mark="blank"]::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  border-top: 2px dashed var(--ochre);
+}
+.cell-text,
+.cell-old {
+  position: relative;
+  z-index: 1;
+  display: block;
+  transform-origin: 34% 50%;
+}
+.cell-text {
+  transform: rotate(var(--tilt));
+}
+.cell-old {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  transform: rotate(var(--was));
+}
+.cell-creases,
+.cell-ring {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.25s ease;
+}
+.cell-ring .ring {
+  top: 50%;
+  left: var(--shift);
+  width: 124px;
+  height: 62px;
+  translate: 0 -50%;
+  scale: var(--size);
+}
+.cell-creases[data-out],
+.cell-ring[data-out] {
+  opacity: 0;
+  transition-delay: calc(var(--wait) + 0.12s);
+}
+
+/* Foam moves across a cell and leaves the clean text behind. */
+.cell[data-wet="foam"] .cell-text {
+  animation: wipe-in 0.46s linear var(--wait) both;
+}
+.cell[data-wet="foam"] .cell-old {
+  animation: wipe-out 0.46s linear var(--wait) both;
+}
+.cell-foam {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  animation: foam 0.46s linear var(--wait) both;
+}
+.foam {
+  position: absolute;
+  top: 50%;
+  right: -31px;
+  width: 62px;
+  height: 50px;
+  translate: 0 -50%;
+}
+@keyframes wipe-in {
+  from {
+    clip-path: inset(-10px 100% -10px 0);
+  }
+  to {
+    clip-path: inset(-10px -10px -10px 0);
+  }
+}
+@keyframes wipe-out {
+  from {
+    clip-path: inset(-10px -10px -10px 0);
+  }
+  to {
+    clip-path: inset(-10px -10px -10px 100%);
+  }
+}
+@keyframes foam {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  8%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+/* An iron goes down the column. */
+.cell[data-wet="iron"] .cell-text {
+  animation: flat-in 0.18s ease-out calc(var(--wait) + 0.1s) both;
+}
+.cell[data-wet="iron"] .cell-old {
+  animation: flat-out 0.14s ease-in calc(var(--wait) + 0.04s) both;
+}
+@keyframes flat-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+}
+@keyframes flat-out {
+  to {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+}
+.strip-iron {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--head) - 12px);
+  inset-inline-start: 26px;
+  width: 92px;
+  height: 58px;
+  background: var(--blue);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 92 58'%3E%3Cpath d='M1 50C3 28 19 18 44 18h31l7 32zM1 53h82l1 5H1zM34 1h38a5 5 0 0 1 5 4l2 10h-9l-1-5H34a4.5 4.5 0 0 1 0-9z'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: iron 1.05s linear both;
+  pointer-events: none;
+}
+@keyframes iron {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  7%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(var(--row) * 9.6));
+  }
+}
+
+/* The care label is sewn into the seam of the last column. */
+.care-label {
+  position: relative;
+  z-index: 3;
+  margin: 72px 0 0 -14px;
+  padding: 14px 0 12px 24px;
+  background: var(--linen);
+  box-shadow: 10px 12px 0 var(--sky-2);
+  transform: translateY(var(--dy, 0px)) skewX(calc(var(--lean, 0) * 34deg));
+  transform-origin: 0 0;
+}
+[dir="rtl"] .care-label {
+  direction: rtl;
+}
+.dark .care-label {
+  background: var(--linen-2);
+}
+.care-label::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  left: 9px;
+  border-left: 2.5px dashed var(--line-strong);
+}
+.care-label h2 {
+  padding: 0 16px 8px 4px;
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+.care-label ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.care-label button {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto 17px;
+  align-items: center;
+  gap: 0 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 12px 4px 4px;
+  border: 0;
+  background: none;
+  text-align: start;
+  font-size: 15.5px;
+  line-height: 1.2;
+}
+.care-label button:hover {
+  background: var(--linen-2);
+}
+.dark .care-label button:hover {
+  background: var(--linen);
+}
+.care-label button:focus-visible {
+  outline-offset: -3px;
+}
+.care-name {
+  font-weight: 650;
+}
+.care-count {
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.care-label [aria-checked="false"] {
+  color: var(--ink-2);
+}
+.care-label [data-done] .care {
+  color: var(--blue-ink);
+}
+.care-label [data-done] .care-count,
+.care-label [data-done] .lucide {
+  color: var(--mint-ink);
+}
+.care-label [data-now] button {
+  background: var(--blue-wash);
+}
+.care-left {
+  margin: 8px 16px 0 4px;
+  padding-top: 10px;
+  border-top: 5px double var(--weave);
+  font: 750 1.25rem/1.2 var(--font-head);
+  letter-spacing: -0.015em;
+  color: var(--ochre-ink);
+}
+.care-left[data-clean] {
+  color: var(--mint-ink);
+}
+
+@media (max-width: 1240px) {
+  .cell {
+    padding: 0 12px 0 15px;
+    font-size: 15px;
+  }
+  .strip-head {
+    padding-inline: 15px 12px;
+    font-size: 16px;
+  }
+  .hero-start {
+    flex-wrap: wrap;
+  }
+  .hero-buttons {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 1120px) {
+  .line-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+    min-height: 0;
+  }
+  /* The washing goes on beyond the edge of the screen, and moves along when the line is pulled. */
+  .line-scroll {
+    margin-top: -20px;
+    padding: 20px var(--gutter) 34px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    min-height: calc(var(--head) + 11 * var(--row) + var(--hem) + 64px);
+  }
+  .line-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .cloth {
+    width: max(100%, 760px);
+  }
+  .rope-before,
+  .rope-after {
+    width: 100vw;
+  }
+  .care-label {
+    margin: 0 var(--gutter);
+    padding: 22px 4px 14px 12px;
+    transform: none;
+  }
+  .care-label::before {
+    inset: 9px 8px auto;
+    border-left: 0;
+    border-top: 2.5px dashed var(--line-strong);
+  }
+}
+@media (min-width: 620px) and (max-width: 1120px) {
+  .care-label ul {
+    columns: 2;
+    column-gap: 28px;
+  }
+  .care-label li {
+    break-inside: avoid;
+  }
+}
+@media (max-width: 620px) {
+  .hero {
+    --row: 36px;
+    --head: 48px;
+    --handle: 92px;
+  }
+  .hero h1 {
+    font-size: clamp(2.7rem, 13.4vw, 4.4rem);
+  }
+  .hero-start p {
+    font-size: 1.0625rem;
+  }
+  .hero-buttons {
+    width: 100%;
+  }
+  .hero-buttons .btn {
+    flex: 1 1 auto;
+    padding-inline: 18px;
+  }
+  .handle::before {
+    inset-inline-start: 13px;
+  }
+  .handle::after {
+    inset-inline-end: 13px;
+  }
+  .track {
+    margin-inline: 36px 34px;
+  }
+  .cell {
+    font-size: 15px;
+  }
+}
+
+/* 2. The stain guide, on linen */
+.guide {
+  position: relative;
+  background: var(--linen);
+  padding-block: calc(var(--section) * 0.86) var(--section);
+}
+.guide::before,
+.guide::after {
+  content: "";
+  position: absolute;
+  inset: 11px 0 auto;
+  border-top: 2.5px dashed var(--line);
+}
+.guide::after {
+  inset: auto 0 11px;
+}
+.guide-in {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  gap: 40px clamp(36px, 5vw, 84px);
+}
+.guide-title {
+  position: sticky;
+  top: 40px;
+  align-self: start;
+}
+.guide-title p {
+  margin-top: 18px;
+  max-width: 34ch;
+}
+.guide-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 5px double var(--blue);
+}
+.guide-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px 26px;
+  align-items: center;
+  padding-block: 20px;
+  border-top: 1px solid var(--weave);
+}
+.guide-row:first-child {
+  border-top: 5px double var(--blue);
+}
+.guide-words p {
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.42;
+}
+.guide-before {
+  position: relative;
+  isolation: isolate;
+}
+.guide-before .ring {
+  z-index: -1;
+  top: 50%;
+  left: -16px;
+  width: 158px;
+  height: 79px;
+  translate: 0 -50%;
+}
+.guide-cell {
+  display: grid;
+  border: 1.5px solid var(--line-strong);
+}
+.guide-cell:focus-within {
+  outline: 3px solid var(--focus);
+}
+.guide-cell > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 11px 14px;
+  border: 0;
+  font: 600 17px/1.5 var(--font-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.guide-cell pre {
+  color: transparent;
+  pointer-events: none;
+}
+.guide-cell .gap {
+  letter-spacing: 0;
+}
+.guide-cell textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  outline: 0;
+}
+.guide-after {
+  display: block;
+  padding: 12.5px 14px;
+  background: var(--mint-wash);
+  color: var(--ink);
+  font: 600 17px/1.5 var(--font-text);
+  overflow-wrap: anywhere;
+}
+.guide-after span {
+  display: block;
+}
+.guide-after em {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.guide-after s {
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 2px;
+}
+@media (max-width: 1120px) {
+  .guide-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .guide-title {
+    position: static;
+  }
+  .guide-title p {
+    max-width: 60ch;
+  }
+}
+@media (max-width: 760px) {
+  .guide-row {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px 14px;
+  }
+  .guide-row > .care {
+    width: 40px;
+    height: 40px;
+    align-self: start;
+  }
+  .guide-words {
+    grid-column: 2 / -1;
+  }
+  .guide-before {
+    grid-column: 1 / 3;
+  }
+  .guide-before .ring {
+    left: -12px;
+    width: 140px;
+    height: 70px;
+  }
+}
+@media (max-width: 460px) {
+  .guide-row {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .guide-before,
+  .guide-after {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 3. A towel folded open, on detergent blue */
+.fold {
+  background: var(--field);
+  color: var(--on-field);
+  padding-block: var(--section);
+  overflow-x: clip;
+  --focus: #ffffff;
+}
+.fold-in {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.fold-words {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px clamp(32px, 6vw, 96px);
+  align-items: end;
+}
+.fold-words p {
+  max-width: 54ch;
+  color: var(--on-field-2);
+}
+.fold-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px 32px;
+  margin-top: clamp(30px, 3.4vw, 52px);
+}
+/* The names hang on a string, and the chosen one is pegged on. */
+.fold-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  border-top: 3px solid var(--on-field);
+}
+.fold-tabs button {
+  position: relative;
+  min-height: 48px;
+  padding: 10px 16px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--on-field);
+  font-weight: 650;
+}
+.fold-tabs button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+  text-decoration-thickness: 2px;
+}
+.fold-tabs [aria-selected="true"] {
+  background: var(--linen);
+  color: var(--ink);
+  text-decoration: none;
+}
+.fold-tabs [aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: calc(50% - 4px);
+  width: 9px;
+  height: 21px;
+  border-radius: 3px;
+  background: var(--peg);
+  box-shadow: inset -3px 0 0 var(--peg-2);
+}
+.fold-switch {
+  display: flex;
+  border-radius: 28px;
+  background: var(--field-2);
+  padding: 4px;
+}
+.fold-switch button {
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--on-field);
+  font-weight: 700;
+}
+.fold-switch [aria-pressed="true"] {
+  background: var(--peg);
+  color: #0c2a47;
+}
+.towel {
+  --slope: 0.03;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 40px;
+  padding-bottom: 14px;
+  container-type: inline-size;
+  direction: ltr;
+}
+.towel-panel {
+  min-height: 424px;
+  padding: 26px 26px 30px;
+  background: var(--linen);
+  color: var(--ink);
+  transform-origin: 0 0;
+  transform: matrix(1, calc(var(--slope) * -1), 0, 1, 0, 0);
+  animation: unfold 0.42s cubic-bezier(0.3, 0.9, 0.4, 1) backwards;
+}
+.towel-panel:nth-child(even) {
+  background: var(--linen-2);
+  transform: translateY(calc(var(--slope) * -25cqw)) matrix(1, var(--slope), 0, 1, 0, 0);
+  animation-name: unfold-back;
+}
+[dir="rtl"] .towel-panel {
+  direction: rtl;
+}
+@keyframes unfold {
+  from {
+    transform: translateX(calc(var(--i) * -21cqw)) matrix(0.16, -0.26, 0, 1, 0, 0);
+  }
+}
+@keyframes unfold-back {
+  from {
+    transform: translateX(calc(var(--i) * -21cqw)) translateY(-6.5cqw) matrix(0.16, 0.26, 0, 1, 0, 0);
+  }
+}
+.towel h3 {
+  margin-bottom: 18px;
+}
+.towel-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 10px;
+  border-bottom: 5px double var(--blue);
+}
+.towel-cells {
+  margin: -18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.towel-cells li {
+  height: 34px;
+  border-bottom: 1px solid var(--weave);
+  font-weight: 550;
+  font-size: 16px;
+  line-height: 33px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.towel-facts {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 24px;
+}
+.towel-facts dt {
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.3;
+}
+.towel-facts dd {
+  margin: 0;
+  font: 750 1.5rem/1.2 var(--font-head);
+  letter-spacing: -0.015em;
+}
+.towel-facts dd span {
+  color: var(--ink-2);
+  font: 600 16px/1 var(--font-text);
+  letter-spacing: 0;
+}
+.towel-note {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.towel .histogram {
+  --chart: 190px;
+}
+@media (max-width: 1080px) {
+  .fold-words {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .towel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .towel-panel,
+  .towel-panel:nth-child(even) {
+    min-height: 0;
+    transform: none;
+    animation: none;
+  }
+  .towel-panel:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .towel-panel:nth-child(3) {
+    background: var(--linen-2);
+  }
+  .towel-panel:nth-child(4) {
+    background: var(--linen);
+  }
+}
+@media (max-width: 640px) {
+  .towel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .towel-panel {
+    padding: 22px 20px 24px;
+  }
+  .towel-panel + .towel-panel {
+    border-top: 1px solid var(--line);
+  }
+  .fold-switch {
+    width: 100%;
+  }
+  .fold-switch button {
+    flex: 1;
+    padding-inline: 10px;
+  }
+}
+
+/* 4. Five small cloths on one line */
+.five {
+  padding-block: var(--section);
+  overflow-x: clip;
+}
+.five-words {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 30px clamp(32px, 6vw, 96px);
+  align-items: end;
+}
+.five-words p {
+  margin-top: 18px;
+  max-width: 58ch;
+}
+.five-start {
+  display: grid;
+  gap: 22px;
+}
+.five-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.five-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 12px;
+}
+.five-line {
+  position: relative;
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin: clamp(24px, 3vw, 44px) auto 0;
+  padding: 24px var(--gutter) 20px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 26px;
+}
+.five-line > .rope {
+  top: 36px;
+  left: 50%;
+  width: 100vw;
+  translate: -50% 0;
+}
+.five-file {
+  min-width: 0;
+  padding-top: 16px;
+}
+.five-file h3 {
+  margin-top: 24px;
+  font-size: 1.1875rem;
+}
+.five-file p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.five-file[data-clean] p:first-of-type {
+  color: var(--mint-ink);
+  font-weight: 700;
+}
+@media (max-width: 1080px) {
+  .five-words {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .five-line {
+    grid-template-columns: repeat(5, 214px);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .five-line > .rope {
+    left: 0;
+    width: 1300px;
+    translate: none;
+  }
+}

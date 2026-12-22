@@ -1,0 +1,74 @@
+/* 404: the pegs are still there */
+.lost {
+  overflow: clip;
+  padding: 0 var(--gutter) 80px;
+  text-align: center;
+}
+.lost-line {
+  position: relative;
+  height: clamp(280px, 40vh, 400px);
+}
+.lost-line .rope {
+  top: 74px;
+  inset-inline: calc(var(--gutter) * -1);
+}
+.lost-peg {
+  position: absolute;
+  top: 58px;
+  left: calc(50% - 150px);
+  rotate: 4deg;
+}
+.lost-peg + .lost-peg {
+  left: calc(50% + 24px);
+  rotate: -7deg;
+}
+.lost-sheet {
+  position: absolute;
+  top: 92px;
+  left: calc(50% + 40px);
+  width: min(420px, 62vw);
+  rotate: -9deg;
+  animation: blown 1.3s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+@keyframes blown {
+  from {
+    transform: translate(-150px, -34px) rotate(8deg) scale(0.92);
+  }
+}
+.lost-shadow {
+  fill: var(--sky-2);
+}
+.lost-cloth {
+  fill: var(--linen);
+}
+.lost-thread {
+  fill: none;
+  stroke: var(--weave);
+  stroke-width: 2;
+}
+.lost-hem {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 9;
+}
+.lost h1 {
+  max-width: 11em;
+  margin-inline: auto;
+  font-size: clamp(2.7rem, 7.4vw, 6.4rem);
+}
+.lost p {
+  margin-top: 18px;
+  font-size: 1.1875rem;
+}
+.lost-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 30px;
+}
+@media (max-width: 620px) {
+  .lost-sheet {
+    left: 34%;
+  }
+}

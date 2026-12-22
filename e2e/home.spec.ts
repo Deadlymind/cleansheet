@@ -1,0 +1,117 @@
+// The home page: the wash on the line, the stain guide, the folded column and the five files.
+import { expect, test } from "@playwright/test";
+import { settle, shoot, sizes, watch } from "./site";
+
+test("washes the hanging table with the keyboard alone", async ({ page }) => {
+  const problems = watch(page);
+  await page.goto("/");
+  await settle(page);
+  const handle = page.getByRole("slider", { name: "Pull the washing line" });
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuetext", "2 of 7 steps done");
+  await page.waitForTimeout(500);
+  await shoot(page, "home-wash-foam");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(450);
+  await shoot(page, "home-wash-iron");
+  await page.keyboard.press("End");
+  const table = page.getByRole("table", { name: "The table on the washing line" });
+  await expect(table.getByRole("row")).toHaveCount(8);
+  await expect(table.getByRole("row").nth(3)).toHaveText("Paz GarcíaNew York+121255501872026-02-28312.00");
+  await page.waitForTimeout(1900);
+  await shoot(page, "home-wash-done");
+  await page.keyboard.press("Home");
+  await expect(table.getByRole("row")).toHaveCount(12);
+  expect(problems).toEqual([]);
+});
+
+test("runs by itself, leaves out what is switched off, and opens the result in the editor", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const dates = page.getByRole("switch", { name: /Dates/ });
+  await dates.click();
+  await expect(dates).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Wash this table" }).click();
+  const open = page.getByRole("link", { name: "Open this table in the editor" });
+  await expect(open).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("stains stay in")).toBeVisible();
+  await shoot(page, "home-wash-without-dates");
+  await expect(open).toHaveAttribute("href", "/editor/?sample=socks&wash=letters,spaces,blankRows,similar,phones,doubles");
+});
+
+test("can be pulled with the mouse", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const handle = page.getByRole("slider", { name: "Pull the washing line" });
+  const box = await handle.boundingBox();
+  if (!box) throw new Error("The handle is not on the page");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 420, y, { steps: 12 });
+  await page.waitForTimeout(260);
+  await shoot(page, "home-wash-pulled");
+  await page.mouse.up();
+  const stage = Number(await handle.getAttribute("aria-valuenow"));
+  expect(stage).toBeGreaterThan(1);
+  expect(stage).toBeLessThan(5);
+  // Let go, it rests at the knot next to it.
+  const track = await page.locator(".track").boundingBox();
+  const knot = (stage / 7) * ((track?.width ?? 0) - box.width);
+  await expect.poll(async () => Math.abs(((await handle.boundingBox())?.x ?? 0) - box.x - knot)).toBeLessThan(3);
+});
+
+test("shows the column it works on when the screen is narrow", async ({ page }) => {
+  await page.setViewportSize(sizes.phone);
+  await page.goto("/");
+  await settle(page);
+  const handle = page.getByRole("slider", { name: "Pull the washing line" });
+  await handle.scrollIntoViewIfNeeded();
+  await handle.focus();
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(900);
+  await shoot(page, "home-wash-phone");
+  await expect.poll(() => page.locator(".line-scroll").evaluate((box) => box.scrollLeft)).toBeGreaterThan(100);
+});
+
+test("cleans what is typed into the stain guide", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  await page.getByLabel("Before: Phone numbers").fill("0044 20 7946 0102\n(020) 7946-0103");
+  await expect(page.getByLabel("After: Phone numbers")).toHaveText("+442079460102+442079460103");
+  await page.getByLabel("Before: Stray spaces").fill("   ");
+  await expect(page.getByLabel("After: Stray spaces")).toHaveText("empty");
+});
+
+test("folds a column open, before and after the wash", async ({ page }) => {
+  const problems = watch(page);
+  await page.goto("/");
+  await settle(page);
+  await page.getByRole("tab", { name: "Joined" }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel).toContainText("Written in 15 ways");
+  await page.getByRole("button", { name: "After the wash" }).click();
+  await expect(panel).toContainText("Written in 1 way");
+  await panel.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  await shoot(page, "home-fold-dates");
+  await page.keyboard.press("Tab");
+  await page.getByRole("tab", { name: "Joined" }).press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "Phone" })).toBeFocused();
+  await expect(panel).toContainText("+12125550143");
+  expect(problems).toEqual([]);
+});
+
+test("washes five files with one programme", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  await page.getByRole("button", { name: "Wash all five" }).click();
+  await expect(page.getByRole("link", { name: "Do this with your files" })).toBeVisible({ timeout: 20_000 });
+  await page.locator(".five").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  await shoot(page, "home-five-done");
+});

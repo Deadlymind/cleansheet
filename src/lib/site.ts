@@ -5,6 +5,8 @@ export const siteConfig = {
     "Clean CSV and Excel files in your browser for free. Remove duplicates and empty rows, trim whitespace, fix phone numbers, change case, find & replace, filter rows and export to CSV or XLSX. Your data never leaves your device.",
   /** Set NEXT_PUBLIC_SITE_URL at build time to your production URL. */
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  source: "https://github.com/Deadlymind/cleansheet",
+  loadout: "https://deadlymind.com/loadout",
   keywords: [
     "csv cleaner",
     "excel cleaner",
@@ -18,8 +20,12 @@ export const siteConfig = {
   ],
 };
 
-export const navLinks = [
-  { href: "/#features", label: "Features" },
-  { href: "/faq/", label: "FAQ" },
-  { href: "/privacy/", label: "Privacy" },
-];
+export const pages = [
+  { href: "/editor/", title: "Editor" },
+  { href: "/batch/", title: "Many files" },
+  { href: "/faq/", title: "FAQ" },
+  { href: "/privacy/", title: "Privacy" },
+] as const;
+
+/** For the old editor, which goes with the next step. */
+export const navLinks = pages.map(({ href, title }) => ({ href, label: title }));

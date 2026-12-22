@@ -1,0 +1,107 @@
+/** Writes the clean table as CSV, as a workbook, as JSON or for the clipboard. */
+import type { CellObject, WorkSheet } from "xlsx";
+import type { Cells, Table } from "./table";
+
+export type FileKind = "csv" | "xlsx" | "json";
+export type ExportOptions = {
+  kind: FileKind;
+  separator: "," | ";" | "\t" | "|";
+  /** Three bytes at the start that tell Excel the file is UTF-8. */
+  mark: boolean;
+  /** Write plain numbers as numbers. Codes, phone numbers and postcodes stay text. */
+  numbers: boolean;
+};
+export const exportDefaults: ExportOptions = { kind: "csv", separator: ",", mark: true, numbers: true };
+
+export const endingFor = ({ kind, separator }: Pick<ExportOptions, "kind" | "separator">): string => (kind === "csv" && separator === "\t" ? "tsv" : kind);
+export const typeFor = (kind: FileKind): string => ({ csv: "text/csv;charset=utf-8", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", json: "application/json" })[kind];
+
+/** Rows are written in portions: one text of hundreds of megabytes would be too long for the browser. */
+const portion = 20_000;
+
+export function toText(table: Table, separator: string, mark: boolean, lineEnd = "\r\n"): string[] {
+  const special = new RegExp(`["\\r\\n${separator === "|" ? "\\|" : separator}]|^\\s|\\s$`);
+  const quote = (value: string) => (special.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const alone = table.columns.length === 1;
+  const parts = [(mark ? "\ufeff" : "") + table.columns.map(({ name }) => quote(name)).join(separator)];
+  for (let start = 0; start < table.rows.length; start += portion) {
+    const lines: string[] = [];
+    for (let row = start; row < Math.min(start + portion, table.rows.length); row += 1) {
+      const line = table.cells.map((column) => quote(column[row])).join(separator);
+      // An empty line would be skipped by the next program, so an empty single cell gets its quotes.
+      lines.push(alone && line === "" ? '""' : line);
+    }
+    parts.push(lineEnd + lines.join(lineEnd));
+  }
+  return parts;
+}
+
+/** Tabs and line ends would break the table when it is pasted into a spreadsheet. */
+export const toClipboard = (table: Table): string => {
+  const plain = (value: string) => value.replace(/[\t\r\n]+/g, " ");
+  return [table.columns.map(({ name }) => plain(name)), ...table.rows.map((_, row) => table.cells.map((column) => plain(column[row])))].map((line) => line.join("\t")).join("\n");
+};
+
+const plainNumber = /^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,10})?$/;
+const isCode = /^(?:0\d+|\+\d+|\d{12,})$/;
+/** Whether the numbers of a column may be written as numbers. One 00042 or +44… and the whole column stays text. */
+export const holdsNumbers = (cells: Cells): boolean => !cells.some((value) => isCode.test(value));
+export const isPlainNumber = (value: string): boolean => plainNumber.test(value) && value.replace(/\D/g, "").length <= 15;
+
+export function toJson(table: Table, numbers: boolean): string[] {
+  const names = table.columns.map(({ name }) => JSON.stringify(name));
+  const numeric = table.cells.map((cells) => numbers && holdsNumbers(cells));
+  const parts = ["["];
+  for (let start = 0; start < table.rows.length; start += portion) {
+    const lines: string[] = [];
+    for (let row = start; row < Math.min(start + portion, table.rows.length); row += 1) {
+      lines.push(`  { ${table.cells.map((cells, column) => `${names[column]}: ${numeric[column] && isPlainNumber(cells[row]) ? cells[row] : JSON.stringify(cells[row])}`).join(", ")} }`);
+    }
+    parts.push(`${start ? "," : ""}\n${lines.join(",\n")}`);
+  }
+  parts.push(table.rows.length ? "\n]\n" : "]\n");
+  return parts;
+}
+
+/** Excel allows 31 characters and does without a few signs. */
+export const sheetName = (name: string, spare: string): string => name.replace(/[\\/?*[\]:]/g, " ").replace(/^'+|'+$/g, "").trim().slice(0, 31).trim() || spare;
+
+/** The most characters one cell of a workbook can hold. */
+const longestCell = 32_767;
+
+export async function toBook(sheets: readonly { name: string; table: Table }[], numbers: boolean): Promise<Uint8Array<ArrayBuffer>> {
+  const XLSX = await import("xlsx");
+  const book = XLSX.utils.book_new();
+  const used = new Set<string>();
+  for (const { name: wanted, table } of sheets) {
+    const text = (value: string): CellObject => ({ t: "s", v: value.length > longestCell ? value.slice(0, longestCell) : value });
+    const numeric = table.cells.map((cells) => numbers && holdsNumbers(cells));
+    const cellOf = (value: string, column: number): CellObject | undefined => {
+      if (value === "") return undefined;
+      if (!numeric[column] || !isPlainNumber(value)) return text(value);
+      // 12.50 is stored as the number 12.5 and shown with two places, as before.
+      const places = value.split(".")[1]?.length ?? 0;
+      return { t: "n", v: Number(value), ...(value.endsWith("0") && places && { z: `0.${"0".repeat(places)}` }) };
+    };
+    const data: (CellObject | undefined)[][] = [table.columns.map(({ name }) => text(name))];
+    for (let row = 0; row < table.rows.length; row += 1) data.push(table.cells.map((cells, column) => cellOf(cells[row], column)));
+    const sheet: WorkSheet = { "!type": "sheet", "!data": data as CellObject[][], "!ref": XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: table.rows.length, c: Math.max(0, table.columns.length - 1) } }) };
+    // Columns as wide as what they hold, so the file opens readable.
+    sheet["!cols"] = table.columns.map(({ name }, column) => ({ wch: Math.min(60, Math.max(8, 2 + table.cells[column].slice(0, 500).reduce((most, value) => Math.max(most, value.length), name.length))) }));
+    let name = sheetName(wanted, "Sheet1");
+    for (let count = 2; used.has(name.toLowerCase()); count += 1) name = `${sheetName(wanted, "Sheet1").slice(0, 27)} (${count})`;
+    used.add(name.toLowerCase());
+    XLSX.utils.book_append_sheet(book, sheet, name);
+  }
+  return new Uint8Array(XLSX.write(book, { bookType: "xlsx", type: "array", compression: true }) as ArrayBuffer);
+}
+
+/** The most rows a workbook can hold below its headings. */
+export const bookRows = 1_048_575;
+
+/** A file with the clean table. */
+export async function toFile(sheets: readonly { name: string; table: Table }[], { kind, separator, mark, numbers }: ExportOptions): Promise<Blob> {
+  const type = typeFor(kind);
+  if (kind === "xlsx") return new Blob([await toBook(sheets, numbers)], { type });
+  return new Blob(kind === "json" ? toJson(sheets[0].table, numbers) : toText(sheets[0].table, separator, mark), { type });
+}

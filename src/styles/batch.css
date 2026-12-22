@@ -1,0 +1,258 @@
+/* Many files: washing lines one under the other, and one label for all of them */
+.batch {
+  overflow-x: clip;
+}
+.batch-words {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: clamp(14px, 2vw, 28px) var(--gutter) 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px clamp(28px, 5vw, 80px);
+  align-items: end;
+}
+.batch h1 {
+  font-size: clamp(2.7rem, 6vw, 5.4rem);
+}
+.batch-words p {
+  max-width: 52ch;
+}
+.batch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+.batch-body {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin: clamp(30px, 3.6vw, 54px) auto 0;
+  padding: 0 var(--gutter) 64px;
+  display: grid;
+  grid-template-columns: 324px minmax(0, 1fr);
+  gap: 0 44px;
+  align-items: start;
+}
+.batch-label {
+  position: relative;
+  z-index: 2;
+  padding: 30px 24px 26px;
+  background: var(--linen);
+  border: 1.5px solid var(--line-strong);
+}
+.batch-label::before {
+  content: "";
+  position: absolute;
+  inset: 10px 8px auto;
+  border-top: 2.5px dashed var(--line-strong);
+}
+.batch-label h2 {
+  margin-bottom: 14px;
+  font-size: 1.5rem;
+  letter-spacing: -0.016em;
+}
+.batch-note {
+  margin-top: 13px;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  line-height: 1.42;
+}
+.batch-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--blue-ink);
+  font-weight: 650;
+}
+.batch-steps {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 5px double var(--blue);
+}
+.batch-steps li {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 46px;
+  padding-block: 7px;
+  border-bottom: 1px solid var(--weave);
+  font-weight: 650;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.batch-steps small {
+  display: block;
+  color: var(--ink-2);
+  font-weight: 500;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.batch-line {
+  min-width: 0;
+}
+.batch-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 252px), 1fr));
+  gap: 42px 34px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hanging {
+  position: relative;
+  min-width: 0;
+  padding-top: 26px;
+}
+/* The rope runs on behind the next cloth, up to the edge of the screen. */
+.hanging > .rope {
+  top: 14px;
+  left: -60px;
+  width: 200vw;
+}
+[dir="rtl"] .hanging > .rope {
+  left: auto;
+  right: -60px;
+}
+.hanging .small-cloth {
+  z-index: 1;
+}
+.hanging[data-state="waiting"] .small-cloth,
+.hanging[data-state="washing"] .small-cloth {
+  background: var(--linen-2);
+}
+.hanging[data-state="failed"] .small-cloth {
+  border-color: var(--red);
+}
+.hanging-none {
+  position: absolute;
+  top: calc(50% + 12px);
+  left: 50%;
+  translate: -50% -50%;
+  color: var(--red);
+}
+.hanging h3 {
+  margin-top: 26px;
+  padding-inline-end: 88px;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.hanging-facts {
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  line-height: 1.42;
+}
+.hanging-fault {
+  color: var(--red-ink);
+}
+.hanging-missing {
+  color: var(--ochre-ink);
+  font-weight: 650;
+}
+.hanging-buttons {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 385px;
+  display: flex;
+}
+.batch-empty {
+  position: relative;
+  padding: 74px 0 60px;
+}
+.batch-empty .rope {
+  top: 14px;
+  left: -60px;
+  width: 200vw;
+}
+.batch-empty p {
+  max-width: 34ch;
+  font: 700 1.5rem/1.25 var(--font-head);
+}
+
+/* What comes out is always at the same place: along the lower edge. */
+.batch-out {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 24px;
+  padding: 13px max(var(--gutter), calc((100% - var(--wide)) / 2)) 17px;
+  background: var(--sky-2);
+}
+.batch-sum {
+  flex: 1 1 auto;
+  font-weight: 650;
+}
+.batch-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.batch-options .field {
+  width: auto;
+}
+.batch-long {
+  flex-basis: 100%;
+  color: var(--red-ink);
+  font-weight: 650;
+  text-align: end;
+}
+@media (max-width: 960px) {
+  .batch-words,
+  .batch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .batch-body {
+    gap: 34px;
+  }
+  .batch-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    column-gap: 28px;
+  }
+}
+@media (max-width: 620px) {
+  .batch-files {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 34px 20px;
+  }
+  .hanging .small-cloth :is(th, td):nth-child(3) {
+    display: none;
+  }
+  .hanging .small-cloth table {
+    font-size: 13px;
+  }
+  .hanging .small-cloth :is(th, td) {
+    padding-inline-start: 8px;
+  }
+  .hanging h3 {
+    padding: 0;
+  }
+  .hanging-buttons {
+    position: static;
+    margin: 4px 0 0 -10px;
+  }
+  .batch-out {
+    padding: 10px 14px 14px;
+    gap: 9px 16px;
+  }
+  .batch-sum {
+    flex-basis: 100%;
+    font-size: 15.5px;
+  }
+  .batch-options {
+    flex: 1;
+    gap: 6px 16px;
+  }
+  .batch-out .btn {
+    flex: 1 0 auto;
+  }
+}

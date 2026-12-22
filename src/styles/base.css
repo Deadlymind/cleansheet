@@ -1,0 +1,425 @@
+/*
+  Laundry day. A clear sky, white linen, blue detergent. Ochre and red are stains and nothing else,
+  mint is what is clean. Cloth is square; only what a finger presses is round.
+*/
+:root {
+  color-scheme: light;
+  --sky: #dceffd;
+  --sky-2: #c3e2fa;
+  --linen: #ffffff;
+  --linen-2: #f1f7fd;
+  --ink: #0c2a47;
+  --ink-2: #3a5570;
+  --line: #c4d8e8;
+  --line-strong: #5a7d9b;
+  --blue: #0a5fd6;
+  --blue-ink: #0a4fb3;
+  --blue-edge: #073f92;
+  --blue-wash: #d9e9fd;
+  --on-blue: #ffffff;
+  /* Large blue fields, with their own quiet text. */
+  --field: #0a5fd6;
+  --field-2: #0a4fb3;
+  --on-field: #ffffff;
+  --on-field-2: #e0edfd;
+  --ochre: #b8741a;
+  --ochre-ink: #7a490c;
+  --ochre-wash: #fbebd0;
+  --red: #c2402e;
+  --red-ink: #a3301f;
+  --red-wash: #fbe1dc;
+  --mint: #1c8a64;
+  --mint-ink: #126449;
+  --mint-wash: #d5f0e4;
+  --peg: #ffc766;
+  --peg-2: #e2a03c;
+  --rope: #ffffff;
+  --rope-ink: #0c2a47;
+  --crease: #1f69b3;
+  --foam: #ffffff;
+  --foam-line: #7fb6ee;
+  /* The thin blue threads in the linen. */
+  --weave: #cfe1f8;
+  --focus: #0a4fb3;
+
+  --font-text: var(--font-mulish), system-ui, sans-serif;
+  --font-head: var(--font-parkinsans), var(--font-mulish), system-ui, sans-serif;
+  --gutter: clamp(16px, 2.8vw, 40px);
+  --wide: 1360px;
+  --section: clamp(76px, 9vw, 136px);
+
+  --k-paper: var(--linen);
+  --k-ink: var(--ink);
+  --k-muted: var(--ink-2);
+  --k-line: var(--line);
+  --k-accent: var(--blue);
+  --k-on-accent: var(--on-blue);
+  --k-radius: 6px;
+  --k-font: var(--font-text);
+  --k-display: var(--font-head);
+}
+.dark {
+  color-scheme: dark;
+  --sky: #0b1c2e;
+  --sky-2: #071524;
+  --linen: #13293f;
+  --linen-2: #1a3450;
+  --ink: #e6f1fb;
+  --ink-2: #a9c0d6;
+  --line: #2b4763;
+  --line-strong: #6b8cab;
+  --blue: #63a9ff;
+  --blue-ink: #8cc0ff;
+  --blue-edge: #2f74c9;
+  --blue-wash: #1b3f69;
+  --on-blue: #08182a;
+  --field: #10407f;
+  --field-2: #0c3368;
+  --on-field: #ffffff;
+  --on-field-2: #c9dcf2;
+  --ochre: #d99a45;
+  --ochre-ink: #f0c07a;
+  --ochre-wash: #3b3324;
+  --red: #ea7a69;
+  --red-ink: #ffa596;
+  --red-wash: #46292f;
+  --mint: #4fc79a;
+  --mint-ink: #7fe0b9;
+  --mint-wash: #17443f;
+  --peg: #f2b852;
+  --peg-2: #c4872c;
+  --rope: #c9dcec;
+  --rope-ink: #0b1c2e;
+  --crease: #9cc9f5;
+  --foam: #e6f1fb;
+  --foam-line: #63a9ff;
+  --weave: #274768;
+  --focus: #8cc0ff;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 24px;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--sky);
+  color: var(--ink);
+  font: 450 17px/1.55 var(--font-text);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  flex: 1;
+  display: block;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--font-head);
+  text-wrap: balance;
+}
+h1 {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+}
+h2 {
+  font-weight: 750;
+  font-size: clamp(2.1rem, 4.4vw, 3.9rem);
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+}
+h3 {
+  font-weight: 700;
+  font-size: 1.375rem;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1.5px;
+}
+a:hover {
+  text-decoration-thickness: 3px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+img,
+svg {
+  display: block;
+}
+::selection {
+  background: var(--blue);
+  color: var(--on-blue);
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip {
+  position: absolute;
+  z-index: 60;
+  inset-inline-start: 12px;
+  top: -80px;
+  padding: 12px 18px;
+  background: var(--ink);
+  color: var(--sky);
+  font-weight: 700;
+}
+.skip:focus {
+  top: 12px;
+}
+
+/* Buttons press down like the cap of a detergent bottle. */
+.btn {
+  --btn: var(--linen);
+  --btn-text: var(--ink);
+  --btn-edge: var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 26px 11px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--btn);
+  color: var(--btn-text);
+  box-shadow: 0 4px 0 var(--btn-edge);
+  font: 750 17px/1.2 var(--font-text);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    translate 0.12s ease,
+    box-shadow 0.12s ease,
+    background-color 0.12s ease;
+}
+.btn:hover {
+  background: color-mix(in srgb, var(--btn) 88%, var(--btn-edge));
+}
+.btn:active {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--btn-edge);
+}
+.btn:disabled {
+  background: var(--line);
+  color: var(--ink-2);
+  box-shadow: none;
+  translate: none;
+}
+.btn-main {
+  --btn: var(--blue);
+  --btn-text: var(--on-blue);
+  --btn-edge: var(--blue-edge);
+}
+.btn-peg {
+  --btn: var(--peg);
+  --btn-text: #0c2a47;
+  --btn-edge: var(--peg-2);
+}
+.btn svg {
+  flex: none;
+}
+.text-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.text-button:hover {
+  text-decoration-thickness: 3px;
+}
+
+/* Rope, pegs and pulleys: the hardware of the line */
+.rope {
+  position: absolute;
+  height: 8px;
+  background: var(--rope);
+  border-block: 1.5px solid var(--rope-ink);
+  pointer-events: none;
+}
+.rope::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--rope-ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M-1 6.5L5 -.5M9 6.5L15 -.5' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") repeat-x var(--pull, 0px) 0 / 10px 100%;
+}
+.peg {
+  width: 21px;
+  height: 52px;
+  overflow: visible;
+}
+
+/* Marks in cells */
+.mark-shapes {
+  position: absolute;
+}
+.ring {
+  position: absolute;
+  pointer-events: none;
+  color: var(--ochre);
+}
+.ring[data-tone="red"] {
+  color: var(--red);
+}
+.creases {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--crease);
+  pointer-events: none;
+}
+.gap {
+  font-style: normal;
+  white-space: pre;
+  letter-spacing: 3px;
+  background: radial-gradient(circle, var(--ochre) 1.7px, transparent 2px) 0 55% / 7px 7px round space;
+}
+.care {
+  flex: none;
+}
+.care-cross {
+  opacity: 0;
+}
+.care[data-off] .care-cross {
+  opacity: 1;
+}
+
+/* Fields */
+.field {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--linen);
+  color: var(--ink);
+  font-size: 16px;
+}
+select.field {
+  appearance: none;
+  padding-inline-end: 38px;
+  background: var(--linen) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235a7d9b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+[dir="rtl"] select.field {
+  background-position: left 14px center;
+}
+.field::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.field:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+  border-color: var(--focus);
+}
+.field[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--linen);
+  cursor: pointer;
+}
+input[type="radio"] {
+  border-radius: 50%;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--blue);
+  background: var(--blue);
+}
+input[type="checkbox"]:checked::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--on-blue);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 19' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 9.9 3.8 3.8L15 5.8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type="checkbox"]:indeterminate {
+  border-color: var(--blue);
+  background: var(--linen);
+  box-shadow: inset 0 0 0 4px var(--linen), inset 0 0 0 12px var(--blue);
+}
+input[type="radio"]:checked {
+  border: 7px solid var(--blue);
+}
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  border-color: var(--line);
+  background: var(--linen-2);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

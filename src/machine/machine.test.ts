@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import { exportDefaults } from "@/engine/export";
+import { makeProgramme } from "@/engine/programme";
+import { branchFiles, societyCsv } from "@/engine/sample";
+import type { Job, Step } from "@/engine/steps";
+import { Machine } from "./machine";
+import type { Ask, Report } from "./types";
+
+const start = async (text: string, name = "a.csv") => {
+  const reports: Report[] = [];
+  const machine = new Machine((report) => reports.push(report));
+  const { sheets } = await machine.open({ slot: "main", name, file: new Blob([text]), language: "en", columnName: "Column {index}" });
+  const ask = (more: Partial<Ask> = {}): Ask => ({ sheet: sheets[0], reading: {}, steps: [], trial: null, search: "", touched: false, ...more });
+  const show = async (more: Partial<Ask> = {}) => {
+    const shown = await machine.show(ask(more));
+    if (!shown) throw new Error("stale");
+    return { ...shown, list: machine.rows({ version: shown.version, from: 0, to: 1000 }) ?? [] };
+  };
+  return { machine, show, reports };
+};
+const step = (id: string, job: Job): Step => ({ id, ...job });
+const upper = step("u", { kind: "case", columns: ["c0"], mode: "upper", onlyFlat: false });
+const spaces = step("s", { kind: "spaces", columns: "all", repeated: true, breaks: false, invisible: true });
+
+describe("the machine", () => {
+  it("runs the steps and says what each one did", async () => {
+    const { show } = await start("Name,Town\n ada ,Leeds\nbob,York\n");
+    const shown = await show({ steps: [spaces, { ...upper, off: true }, step("d", { kind: "drop", columns: ["c1"] })] });
+    expect(shown.outcomes).toMatchObject([{ changed: 1, unit: "cells" }, null, { changed: 1, unit: "columns" }]);
+    expect(shown.columns.map(({ name }) => name)).toEqual(["Name"]);
+    expect(shown.list.map(({ cells }) => cells)).toEqual([["ada"], ["bob"]]);
+    expect(shown).toMatchObject({ size: { rows: 2, columns: 1 }, opened: { rows: 2, columns: 2 }, trial: null });
+  });
+  it("shows a trial next to what was there before", async () => {
+    const { show } = await start("Name,Town\nada,Leeds\nBOB,York\nada,Leeds\n");
+    const cells = await show({ trial: { step: upper, at: 0 } });
+    expect(cells.trial).toMatchObject({ changed: 2 });
+    expect(cells.list.map(({ cells: [name], was }) => [name, was?.[0]])).toEqual([["ADA", "ada"], ["BOB", undefined], ["ADA", "ada"]]);
+    const rows = await show({ trial: { step: step("x", { kind: "doubles", columns: "all", ignoreCase: false, ignoreSpaces: false, keep: "first" }), at: 0 } });
+    expect(rows.list.map(({ state }) => state)).toEqual([undefined, undefined, "gone"]);
+    expect(rows.size.rows).toBe(3);
+    const columns = await show({ trial: { step: step("y", { kind: "split", column: "c1", by: "e", at: "first", names: ["A", "B"], keep: false }), at: 0 } });
+    expect(columns.columns.map(({ name, state }) => [name, state])).toEqual([["Name", undefined], ["Town", "gone"], ["A", "fresh"], ["B", "fresh"]]);
+    expect(columns.list[0]).toMatchObject({ cells: ["ada", "", "L", "eds"], was: { 1: "Leeds" } });
+    const renamed = await show({ trial: { step: step("z", { kind: "rename", column: "c0", name: "Member" }), at: 0 } });
+    expect(renamed.columns[0]).toMatchObject({ name: "Member", was: "Name" });
+  });
+  it("can show only the rows a trial changes, and only rows with a word", async () => {
+    const { show, machine } = await start("Name,Town\nada,Leeds\nBOB,York\ncy,Leeds\n");
+    const touched = await show({ trial: { step: upper, at: 0 }, touched: true });
+    expect(touched.list.map(({ id }) => id)).toEqual([0, 2]);
+    const both = await show({ trial: { step: upper, at: 0 }, touched: true, search: "CY" });
+    expect(both.list.map(({ id }) => id)).toEqual([2]);
+    const found = await show({ search: "leeds" });
+    expect(found).toMatchObject({ rows: 2, size: { rows: 3 } });
+    expect(machine.ids({ from: 1, to: 9 })).toEqual([2]);
+    expect(machine.copy({ from: 0, to: 2, columns: ["c1", "c0"], headings: true })).toBe("Town\tName\nLeeds\tada\nLeeds\tcy");
+  });
+  it("tries a changed step in its old place", async () => {
+    const { show } = await start("Name\n ada\n");
+    const shown = await show({ steps: [spaces, upper], trial: { step: { ...upper, mode: "title" } as Step, at: 1 } });
+    expect(shown.list[0]).toMatchObject({ cells: ["Ada"], was: { 0: "ada" } });
+    expect(shown.outcomes).toHaveLength(2);
+  });
+  it("lists dates that can be read in two ways", async () => {
+    const { show } = await start("Day\n03/04/2026\n2026-05-01\n03/04/2026\nsoon\n");
+    const shown = await show({ trial: { step: step("d", { kind: "dates", columns: ["c0"], order: "auto", format: "dmy.", language: "en", keepTime: true }), at: 0 } });
+    expect(shown.trial).toMatchObject({ changed: 1, doubtful: 2, unread: 1, doubts: [{ column: "c0", value: "03/04/2026", count: 2 }], unreadable: [{ value: "soon" }] });
+    expect(shown.list.map(({ stains }) => stains?.[0])).toEqual(["doubtful", undefined, "doubtful", "unread"]);
+  });
+  it("reports findings and stains the cells they are about", async () => {
+    const { show, machine, reports } = await start("Name,Mail\n Ada ,ada@example.org\nBob,bob\nBob,bob\nCy,cy@example.org\nDi,di@example.org\nEve,eve@example.org\nFay,fay@example.org\n");
+    const shown = await show();
+    await machine.inspect();
+    expect(reports[0].version).toBe(shown.version);
+    expect(reports[0].findings.map(({ kind }) => kind)).toEqual(["spaces", "doubles", "strays"]);
+    expect(machine.rows({ version: shown.version, from: 0, to: 3 })).toMatchObject([{ stains: { 0: "spaces" } }, { stains: { 1: "stray" } }, { state: "double" }]);
+    expect(machine.rows({ version: 99, from: 0, to: 3 })).toBeNull();
+  });
+  it("gives up on a question when a newer one comes in", async () => {
+    const { machine } = await start("A\n1\n");
+    const ask = { sheet: "", reading: {}, steps: [], trial: null, search: "", touched: false };
+    const [first, second] = await Promise.all([machine.show(ask), machine.show(ask)]);
+    expect(first).toBeNull();
+    expect(second).toMatchObject({ version: 2 });
+  });
+  it("washes everything that is ticked, looking again after each round", async () => {
+    const { show, machine } = await start(societyCsv());
+    await show();
+    const steps = await machine.wash({ chosen: [], refused: ["fillers"], id: "w" });
+    const kinds = steps.map(({ kind }) => kind);
+    expect(kinds.slice(0, 4)).toEqual(["letters", "spaces", "blankRows", "blankColumns"]);
+    expect(kinds).not.toContain("fillers");
+    expect(kinds.at(-1)).toBe("doubles");
+    const { list } = await show({ steps });
+    // Otto Blume stands in the list twice, typed so differently that only the wash shows it.
+    expect(list.filter(({ cells }) => cells[0] === "Otto Blume")).toHaveLength(1);
+    // No merge may bring back a space that an earlier step took out.
+    expect(list.flatMap(({ cells }) => cells).filter((text) => text !== text.trim())).toEqual([]);
+  });
+  it("looks columns up in a second file", async () => {
+    const { show, machine } = await start("Name,Town\nAda,leeds\nBob,York\n");
+    await show();
+    await machine.open({ slot: "second", name: "b.csv", file: new Blob(["Place,Region\nLeeds,North\nYORK,North too\nHull,x\n"]), language: "en", columnName: "" });
+    const peek = await machine.peek({ sheet: "", reading: {}, column: "c1" });
+    expect(peek.columns.map(({ name, share }) => [name, share])).toEqual([["Place", 1], ["Region", 0]]);
+    const table = await machine.lookup({ sheet: "", reading: {}, key: "c0", columns: ["c1"], id: "t1", name: "b.csv" });
+    const lookup = step("l", { kind: "lookup", column: "c1", table, loose: true, otherwise: "" });
+    expect((await show({ steps: [lookup] })).list.map(({ cells }) => cells[2])).toEqual(["North", "North too"]);
+    // After the first time only the name of the table is sent.
+    const packed = { ...lookup, table: { ...table, keys: [], columns: [{ name: "Region", values: [] }] } } as Step;
+    expect((await show({ steps: [packed, upper] })).list.map(({ cells }) => cells)).toEqual([["ADA", "leeds", "North"], ["BOB", "York", "North too"]]);
+  });
+});
+
+describe("many files", () => {
+  it("washes every file and puts them under each other", async () => {
+    const machine = new Machine();
+    const options = { ...exportDefaults, mark: false };
+    const results = [];
+    const ids = branchFiles().map(({ name }) => name);
+    for (const { name, text } of branchFiles()) results.push(await machine.batch({ id: name, name, file: new Blob([text]), language: "en", columnName: "", programme: null }));
+    expect(results.every(({ rows }) => rows.after < rows.before)).toBe(true);
+    // In April every day is below 13, so 04/08/2026 could be two days. Nobody guesses.
+    expect(results.map(({ tally }) => tally.some(({ kind }) => kind === "dates"))).toEqual([true, true, true, false, true]);
+    const { file, rows, columns } = await machine.gather({ ids, options, source: "File", name: "all" });
+    expect(rows).toBe(results.reduce((sum, result) => sum + result.rows.after, 0));
+    expect(columns).toBe(5);
+    const lines = (await file.text()).split("\r\n");
+    expect(lines[0]).toBe("File,Member,Town,Phone,Joined");
+    expect(lines).toHaveLength(rows + 1);
+    expect(await (await machine.take({ id: "january.csv", options })).text()).toContain("Member,Town,Phone,Joined");
+    expect(lines.slice(1).filter((line) => !line.startsWith("april")).every((line) => /^\w+\.csv,[^,]+,[^,]+,\+1\d{10},2026-\d\d-\d\d$/.test(line))).toBe(true);
+  });
+  it("tells which headings a programme did not find", async () => {
+    const machine = new Machine();
+    const programme = makeProgramme("p", "Test", [upper], [{ id: "c0", name: "Customer" }]);
+    const washed = await machine.batch({ id: "a", name: "a.csv", file: new Blob(["Name\nada\n"]), language: "en", columnName: "", programme });
+    expect(washed).toMatchObject({ missing: ["Customer"], tally: [], rows: { before: 1, after: 1 }, corner: { before: { headings: ["Name"], rows: [["ada"]] } } });
+  });
+  it("loses no column when headings look alike", async () => {
+    const machine = new Machine();
+    const add = (id: string, text: string) => machine.batch({ id, name: `${id}.csv`, file: new Blob([text]), language: "en", columnName: "", programme: makeProgramme("p", "", [], []) });
+    await add("a", "Tel,Tel.,File\n1,2,x\n");
+    await add("b", "tel,Town\n3,York\n");
+    const { file } = await machine.gather({ ids: ["a", "b"], options: { ...exportDefaults, mark: false }, source: "File", name: "all" });
+    expect((await file.text()).split("\r\n")).toEqual(["File,Tel,Tel.,File (2),Town", "a.csv,1,2,x,", "b.csv,3,,,York"]);
+    machine.forget({ ids: ["a"] });
+    expect(() => machine.take({ id: "a", options: exportDefaults })).toThrow();
+  });
+});

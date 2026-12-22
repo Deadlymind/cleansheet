@@ -1,0 +1,223 @@
+/* The frame of every page: header, footer, and the pages that are only text. */
+.top {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px 32px;
+  min-height: 64px;
+  padding: 8px var(--gutter);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  flex: none;
+  min-height: 44px;
+  font: 750 1.3125rem/1 var(--font-head);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.top-pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+.top-pages a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline: 13px;
+  font-weight: 650;
+  font-size: 16px;
+  text-decoration: none;
+}
+/* The page you are on hangs from a peg-yellow thread. */
+.top-pages a::after {
+  content: "";
+  position: absolute;
+  inset-inline: 13px;
+  bottom: 4px;
+  height: 3px;
+  background: transparent;
+}
+.top-pages a:hover::after {
+  background: var(--line-strong);
+}
+.top-pages a[aria-current]::after {
+  background: var(--peg-2);
+}
+.top-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+.icon-button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.top .ld-lang {
+  height: 40px;
+  border-radius: 20px;
+  font: 700 13px/1.2 var(--font-text);
+}
+.top .k-loadout {
+  border-radius: 50%;
+}
+.dark .only-light,
+:root:not(.dark) .only-dark {
+  display: none;
+}
+.top-menu {
+  display: none;
+}
+@media (max-width: 860px) {
+  .top {
+    gap: 6px;
+  }
+  .top-menu {
+    display: inline-grid;
+  }
+  .top-pages {
+    display: none;
+  }
+  .top-pages:popover-open {
+    display: grid;
+    position: fixed;
+    inset: 68px 12px auto;
+    width: auto;
+    padding: 8px;
+    background: var(--linen);
+    border: 1.5px solid var(--line-strong);
+  }
+  .top-pages a {
+    min-height: 52px;
+    font-size: 18px;
+  }
+  .top-pages a + a {
+    border-top: 1px solid var(--weave);
+  }
+  .top-pages a::after {
+    inset-block: 14px;
+    inset-inline: 0 auto;
+    width: 4px;
+    height: auto;
+  }
+}
+@media (max-width: 480px) {
+  .top {
+    min-height: 58px;
+    padding-inline: 14px 8px;
+  }
+  .top-tools {
+    gap: 0;
+  }
+  .brand {
+    gap: 9px;
+    font-size: 1.1875rem;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* A care label: satin, and stitched on along its upper edge */
+.foot {
+  position: relative;
+  background: var(--linen);
+  padding-block: clamp(48px, 6vw, 84px) clamp(28px, 3vw, 40px);
+}
+.foot::before {
+  content: "";
+  position: absolute;
+  inset: 11px 0 auto;
+  border-top: 2.5px dashed var(--line-strong);
+}
+.foot-in {
+  max-width: var(--wide);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 36px clamp(32px, 6vw, 96px);
+  align-items: end;
+}
+.foot-promise {
+  font: 750 clamp(1.7rem, 2.9vw, 2.6rem) / 1.08 var(--font-head);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+  max-width: 17em;
+}
+.foot-care {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px clamp(24px, 3vw, 44px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 650;
+}
+.foot-care li {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.foot-links {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  padding-top: 18px;
+  border-top: 5px double var(--weave);
+}
+.foot-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+@media (max-width: 860px) {
+  .foot-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Text pages: a sheet of linen on the sky */
+.sheet {
+  max-width: var(--wide);
+  margin-inline: auto;
+  padding: clamp(20px, 3.4vw, 48px) var(--gutter) var(--section);
+}
+.sheet h1 {
+  font-size: clamp(2.7rem, 7vw, 6.2rem);
+}
+.sheet-lead {
+  max-width: 44ch;
+  margin-top: 20px;
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
