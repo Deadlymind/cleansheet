@@ -5,7 +5,7 @@ import { type FilterTest, type Job, type StepKind, type Unit } from "@/engine/st
 import type { CaseMode } from "@/engine/spaces";
 import type { Columns } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
-import { counted } from "@/lib/figures";
+import { amount, counted } from "@/lib/figures";
 
 type Look = { name: string; symbol: SymbolName };
 /** The names are English texts; `t()` or the page translates them. */
@@ -117,10 +117,13 @@ export function describe(job: Job, nameOf: NameOf): string {
       return `${listed(job.columns.map(nameOf))}: ${job.name}`;
     case "lookup":
       return `${listed(job.table.columns.map(({ name }) => name))} (${job.table.name})`;
-    case "edit":
-      return plural(job.cells.length, "{count} cell", "{count} cells");
+    case "edit": {
+      const [first, more] = job.cells;
+      if (first && !more) return `${nameOf(first.column)}: ${first.value.trim() ? first.value : t("(empty)")}`;
+      return columnsText([...new Set(job.cells.map(({ column }) => column))], nameOf);
+    }
     case "rows":
-      return plural(job.drop.length, "{count} row", "{count} rows");
+      return job.drop.length === 1 ? t("Row {number}", { number: job.drop[0] + 1 }) : t("Rows {numbers}", { numbers: `${listed(job.drop.slice(0, 4).map((id) => amount(id + 1)))}${job.drop.length > 4 ? "…" : ""}` });
   }
 }
 

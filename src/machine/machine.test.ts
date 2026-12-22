@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { exportDefaults } from "@/engine/export";
+import { dirtyTable } from "@/engine/dirt";
+import { exportDefaults, toText } from "@/engine/export";
 import { makeProgramme } from "@/engine/programme";
 import { branchFiles, societyCsv } from "@/engine/sample";
 import type { Job, Step } from "@/engine/steps";
+import { rowsOf } from "@/engine/table";
 import { Machine } from "./machine";
 import type { Ask, Report } from "./types";
 
@@ -16,7 +18,7 @@ const start = async (text: string, name = "a.csv") => {
     if (!shown) throw new Error("stale");
     return { ...shown, list: machine.rows({ version: shown.version, from: 0, to: 1000 }) ?? [] };
   };
-  return { machine, show, reports };
+  return { machine, show, reports, sheet: sheets[0] };
 };
 const step = (id: string, job: Job): Step => ({ id, ...job });
 const upper = step("u", { kind: "case", columns: ["c0"], mode: "upper", onlyFlat: false });
@@ -69,6 +71,30 @@ describe("the machine", () => {
     expect(shown.list.map(({ id }) => id)).toEqual([0, 2]);
     const [name, town, fresh] = shown.columns.map(({ id }) => id);
     expect(machine.origin({ rows: [2, 0], columns: [name, town, fresh] })).toEqual([["bo", "york", null], [" ada ", "leeds", null]]);
+  });
+  it("has nothing left to do after a wash, whatever the table", async () => {
+    const wash = async (text: string) => {
+      const { machine, show, sheet } = await start(text);
+      await show();
+      const steps = await machine.wash({ chosen: [], refused: [], kinds: null, id: "w" });
+      const file = await machine.export({ name: "a.csv", options: exportDefaults, sheets: [{ sheet, reading: { heading: 1 }, steps }] });
+      return { steps, text: await file.text() };
+    };
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const once = await wash(toText(dirtyTable(seed), ",", false).join(""));
+      const twice = await wash(once.text);
+      expect([seed, twice.steps]).toEqual([seed, []]);
+    }
+  });
+  it("reads back every cell that it wrote", async () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const table = dirtyTable(seed);
+      for (const separator of [",", ";", "\t", "|"] as const) {
+        const { show } = await start(toText(table, separator, true).join(""));
+        const { list } = await show({ reading: { heading: 1, separator } });
+        expect([seed, separator, list.map(({ cells }) => cells)]).toEqual([seed, separator, rowsOf(table)]);
+      }
+    }
   });
   it("lists dates that can be read in two ways", async () => {
     const { show } = await start("Day\n03/04/2026\n2026-05-01\n03/04/2026\nsoon\n");

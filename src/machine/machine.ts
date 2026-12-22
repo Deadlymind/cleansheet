@@ -42,6 +42,8 @@ const spaceOptions = { repeated: true, breaks: false, invisible: true };
 
 /** The rounds of a wash. After each one the table is looked at again, because clean cells show more. */
 const rounds: readonly (readonly FindingKind[])[] = [["letters", "spaces", "breaks", "fillers", "blankRows", "blankColumns"], ["phones", "dates", "numbers", "emails", "case"], ["similar"], ["doubles", "sameKey"]];
+/** Rows that go change what most of a column looks like, so the rounds may start again. */
+const passes = 3;
 
 export class Machine {
   private files = new Map<Slot, OpenFile>();
@@ -389,18 +391,23 @@ export class Machine {
     let table = from;
     const steps: Step[] = [];
     const outcomes: Outcome[] = [];
-    for (const kinds of rounds) {
-      const looked = await this.look(table, () => false);
-      if (!looked) break;
-      const findings = gather(table, looked.map(({ report }) => report), looked.map(({ profile }) => profile));
-      for (const finding of findings) {
-        if (!finding.job || !kinds.includes(finding.kind) || !wanted(finding)) continue;
-        const step: Step = { id: `${id}${steps.length}`, ...finding.job };
-        const outcome = run(table, step);
-        if (!outcome.changed) continue;
-        steps.push(step);
-        outcomes.push(outcome);
-        table = outcome.table;
+    for (let pass = 0, before = -1; pass < passes && steps.length > before; pass += 1) {
+      before = steps.length;
+      for (const kinds of rounds) {
+        const looked = await this.look(table, () => false);
+        if (!looked) break;
+        const findings = gather(table, looked.map(({ report }) => report), looked.map(({ profile }) => profile)).filter((finding) => finding.job && wanted(finding));
+        // The second time, one look is enough to see that nothing is left.
+        if (!findings.length && pass) break;
+        for (const finding of findings) {
+          if (!finding.job || !kinds.includes(finding.kind)) continue;
+          const step: Step = { id: `${id}${steps.length}`, ...finding.job };
+          const outcome = run(table, step);
+          if (!outcome.changed) continue;
+          steps.push(step);
+          outcomes.push(outcome);
+          table = outcome.table;
+        }
       }
     }
     return { steps, table, outcomes };

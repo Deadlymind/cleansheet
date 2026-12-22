@@ -4,17 +4,26 @@ import { Spaced } from "@/components/marks";
 import type { Corner } from "@/engine/table";
 
 const rowsShown = 9;
-/** About how wide a text is, in em. Names may be cut, but a phone number without its end says nothing. */
-function widthOf(text: string): number {
-  let width = 0;
-  for (const sign of text.trim()) width += /[\d+]/.test(sign) ? 0.6 : /\p{L}/u.test(sign) ? 0.54 : 0.33;
-  return Math.min(width, /\d{3}/.test(text) ? 7.6 : 5.9);
-}
-/** The room for each column in percent, by its longest text. */
+/** About how wide a cloth is, in em. */
+const clothWidth = 21.6;
+const isNumber = (text: string): boolean => text.replace(/\D/g, "").length * 2 > text.length;
+/** The room for each column in percent. Numbers get what they need, because a phone number without its end says nothing. Names share the rest and may be cut. */
 function sharesOf(lists: readonly (readonly string[])[]): number[] {
-  const widths = lists[0].map((_, place) => Math.max(3, ...lists.map((list) => widthOf(list[place] ?? ""))) + 1.15);
-  const whole = widths.reduce((sum, width) => sum + width, 0);
-  return widths.map((width) => (100 * width) / whole);
+  const wishes = lists[0].map((_, place) => {
+    const texts = lists.map((list) => list[place]?.trim() ?? "").filter(Boolean);
+    const numbers = texts.filter(isNumber).length * 2 > texts.length;
+    const width = Math.max(3, ...texts.map((text) => text.length * (numbers ? 0.6 : 0.5) + 1.05));
+    return { place, numbers, width: Math.min(width, numbers ? 9.2 : 7) };
+  });
+  const shares: number[] = [];
+  let left = clothWidth;
+  let waiting = wishes.length;
+  for (const { place, numbers, width } of wishes.sort((a, b) => Number(b.numbers) - Number(a.numbers) || a.width - b.width)) {
+    shares[place] = Math.max(3, Math.min(width, numbers ? left - 4 * (waiting - 1) : left / waiting));
+    left -= shares[place];
+    waiting -= 1;
+  }
+  return shares.map((width) => (100 * width) / clothWidth);
 }
 
 /** The corner of a table on two pegs. Only to look at: what it shows is told in words beside it. */

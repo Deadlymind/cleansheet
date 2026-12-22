@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dirtyTable } from "./dirt";
 import { type Finding, inspect } from "./findings";
 import { profileOf } from "./profile";
 import { run } from "./steps";
@@ -28,6 +29,17 @@ describe("findings", () => {
   });
   it("counts exactly what its job changes", () => {
     for (const { job, count, kind } of found) if (job) expect([kind, run(members, { id: "x", ...job }).changed]).toEqual([kind, count]);
+  });
+  it("keeps its promises in any table", () => {
+    for (let seed = 1; seed <= 80; seed += 1) {
+      const table = dirtyTable(seed);
+      for (const { job, count, unit, kind } of look(table)) {
+        // Capitals that a merge will put right are not counted twice, and whoever takes out line breaks trims the column as well.
+        if (!job || kind === "case" || kind === "breaks") continue;
+        const outcome = run(table, { id: "x", ...job });
+        expect([seed, kind, outcome.changed, outcome.unit]).toEqual([seed, kind, count, unit]);
+      }
+    }
   });
   it("takes three spellings of one town together", () => {
     expect(by("similar")).toMatchObject({ count: 2, ways: 2, ticked: true, doubtful: 1, job: { groups: [{ to: "New York", from: ["new york", "New-York"] }] } });

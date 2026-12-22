@@ -3,6 +3,9 @@ import { locale, plural } from "@/i18n";
 
 export const amount = (value: number): string => value.toLocaleString(locale(), { maximumFractionDigits: 2 });
 
+/** A count where there is little room: "990", "1.2K", "310K". */
+export const rough = (value: number): string => (value < 1000 ? amount(value) : value.toLocaleString(locale(), { notation: "compact", maximumSignificantDigits: 2 }));
+
 /** A count in words: "1,204 rows". `{count}` in the text is the number. */
 export const counted = (count: number, one: string, other: string): string => plural(count, one, other).replace(String(count), amount(count));
 

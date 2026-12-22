@@ -5,7 +5,7 @@ import { stepLooks } from "@/components/steps/words";
 import { CareSymbol, type SymbolName } from "@/components/symbols";
 import { sampleNames, type SampleId } from "@/engine/sample";
 import { t } from "@/i18n";
-import { amount } from "@/lib/figures";
+import { amount, rough } from "@/lib/figures";
 import { useLocale } from "@/use-locale";
 import { type Item, MenuButton, MenuList } from "./menu";
 import type { ToolKind } from "./tools/start-job";
@@ -147,7 +147,7 @@ export function Dock({ desk }: { desk: Desk }) {
         <span>Wash</span>
         {stains ? (
           <span className="dock-count" data-user-content="">
-            {amount(stains)}
+            {rough(stains)}
           </span>
         ) : null}
       </button>

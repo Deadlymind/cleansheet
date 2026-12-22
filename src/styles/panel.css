@@ -46,6 +46,20 @@
   padding: 4px 20px 24px 26px;
   scrollbar-color: var(--line) transparent;
 }
+/* Where the browser can, a line under the title shows that there is more above. */
+@supports (animation-timeline: scroll()) {
+  .side-body {
+    border-top: 1.5px solid transparent;
+    animation: scrolled-under linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0 14px;
+  }
+  @keyframes scrolled-under {
+    to {
+      border-top-color: var(--line);
+    }
+  }
+}
 .side-body > * {
   flex: none;
 }
@@ -548,6 +562,12 @@ textarea.field {
   display: grid;
   gap: 9px;
   padding-bottom: 14px;
+}
+.sort-keys li:last-child {
+  padding-bottom: 0;
+}
+.sort-keys + .text-button {
+  margin-top: -6px;
 }
 .sort-keys li + li {
   padding-top: 12px;

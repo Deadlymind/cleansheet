@@ -20,7 +20,7 @@ const sections: readonly { symbol: SymbolName; off?: boolean; title: string; bod
     symbol: "spaces",
     title: "What happens to your files",
     body: [
-      "Your browser reads the file from your device. The table, your steps and your programmes are kept in this browser’s own storage, so that closing the tab loses nothing. They stay until you open another file or clear them here.",
+      "Your browser reads the file from your device. The table, your steps and your programmes are kept in this browser’s own storage, so that closing the tab loses nothing. The table you worked on before stays as well, so that you can go back to it. You can clear all of it here.",
       "Your original file is never modified.",
     ],
     saved: true,

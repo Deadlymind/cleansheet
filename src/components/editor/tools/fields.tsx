@@ -118,9 +118,10 @@ export function ColumnPicks({ legend, columns, kinds, value, onChange, all = fal
   const chosen = new Set(value === "all" ? columns.map(({ id }) => id) : value);
   // A column that loses its tick stays in the list.
   const [before] = useState(chosen);
-  const [whole, setWhole] = useState(!likely);
-  const near = whole ? columns : columns.filter(({ id }) => kinds.get(id) === likely || chosen.has(id) || before.has(id));
-  const shown = near.length ? near : columns;
+  const [whole, setWhole] = useState(false);
+  const near = likely ? columns.filter(({ id }) => kinds.get(id) === likely || chosen.has(id) || before.has(id)) : [];
+  const folds = near.length > 0 && near.length < columns.length;
+  const shown = folds && !whole ? near : columns;
   return (
     <fieldset className="form-set">
       <legend className="form-name">{legend}</legend>
@@ -141,9 +142,9 @@ export function ColumnPicks({ legend, columns, kinds, value, onChange, all = fal
           ))}
         </ul>
       )}
-      {shown.length < columns.length ? (
-        <button type="button" className="text-button" onClick={() => setWhole(true)}>
-          Show all columns
+      {folds ? (
+        <button type="button" className="text-button" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? "Show fewer columns" : "Show all columns"}
         </button>
       ) : null}
     </fieldset>

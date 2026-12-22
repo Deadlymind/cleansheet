@@ -1,8 +1,9 @@
 "use client";
 import { ChevronDown, Download, FilePlus2, FileX, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { faultText } from "@/components/faults";
+import { Peg } from "@/components/line-parts";
 import { SmallCloth } from "@/components/small-cloth";
 import { describe, stepLooks } from "@/components/steps/words";
 import { CareSymbol } from "@/components/symbols";
@@ -82,8 +83,13 @@ export function ManyFiles() {
   const intake = useIntake({ accept: `${acceptedFiles},.json`, multiple: true, dropText: t("Drop to hang them on the line"), onFiles: (files) => void take(files) });
 
   const work = useMemo((): Kept | null => (own.length && own.reduce((sum, { size }) => sum + size, 0) <= keptMost ? { files: own, choice, options, together, source } : null), [own, choice, options, together, source]);
+  const restored = useRef(false);
   const draft = useDraft<Kept>("batch", work, (kept) => {
-    if (queue.files().length || !Array.isArray(kept.files)) return;
+    if (!Array.isArray(kept.files)) return;
+    // The second time this is the work of another tab, which somebody wants to see here.
+    if (restored.current) queue.clear();
+    restored.current = true;
+    if (queue.files().length) return;
     setOptions({ ...exportDefaults, ...kept.options });
     setTogether(Boolean(kept.together));
     setSource(Boolean(kept.source));
@@ -246,6 +252,16 @@ export function ManyFiles() {
               {items.map((item) => (
                 <Hanging key={item.id} item={item} onRemove={() => remove(item)} onSave={() => void downloadOne(item)} />
               ))}
+              <li className="hanging">
+                <span className="rope" aria-hidden="true" />
+                <button type="button" className="hanging-free" onClick={intake.pick}>
+                  <Peg className="peg small-peg" />
+                  <Peg className="peg small-peg small-peg-far" />
+                  <FilePlus2 size={26} aria-hidden="true" />
+                  <span>Add files</span>
+                  <small>Or drop them anywhere on this page.</small>
+                </button>
+              </li>
             </ul>
           ) : (
             <div className="batch-empty">

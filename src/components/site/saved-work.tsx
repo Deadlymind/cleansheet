@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { toast } from "@/kit";
 import { counted } from "@/lib/figures";
 import { clearSaved, type Saved, whatIsSaved } from "@/lib/saved";
@@ -17,7 +17,7 @@ export function SavedWork() {
       current = false;
     };
   }, []);
-  const nothing = !saved || (!saved.table && !saved.files && !saved.programmes);
+  const nothing = !saved || (!saved.tables.length && !saved.files && !saved.programmes);
   const clear = async () => {
     await clearSaved();
     setSaved(await whatIsSaved());
@@ -27,8 +27,8 @@ export function SavedWork() {
     <div className="saved" data-user-content="">
       <dl>
         <div>
-          <dt>{t("Table in the editor")}</dt>
-          <dd>{saved?.table ?? t("none")}</dd>
+          <dt>{t("Tables in the editor")}</dt>
+          <dd>{saved?.tables.length ? new Intl.ListFormat(locale(), { type: "unit", style: "short" }).format(saved.tables) : t("none")}</dd>
         </div>
         <div>
           <dt>{t("Many files")}</dt>

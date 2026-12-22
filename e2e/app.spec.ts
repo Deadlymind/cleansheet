@@ -126,6 +126,42 @@ test("is written in with the keyboard alone, and keeps the work after a reload",
   expect(problems).toEqual([]);
 });
 
+test("keeps the work of two tabs apart", async ({ page, context }) => {
+  const problems = watch(page);
+  const name = (tab: Page) => tab.getByRole("heading", { level: 1 });
+  const write = async (tab: Page, text: string) => {
+    await cell(tab, 0, 0).click();
+    await tab.keyboard.type(text);
+    await tab.keyboard.press("Enter");
+    await expect(cell(tab, 0, 0)).toHaveText(text);
+    // A change is stored after a short pause.
+    await tab.waitForTimeout(1300);
+  };
+  await upload(page, pets);
+  await write(page, "Minka");
+  const second = await context.newPage();
+  await second.goto("/editor/");
+  await expect(name(second)).toHaveText("pets.csv", { timeout: 20_000 });
+  await looked(second);
+  await second.locator('input[type="file"]').first().setInputFiles(file("towns.csv", "Town,People\nHove,90\n"));
+  await expect(name(second)).toHaveText("towns.csv", { timeout: 20_000 });
+  await looked(second);
+  await write(second, "Hastings");
+  await write(page, "Momo");
+  // The next visit begins with what was changed last, and offers the work of the other tab.
+  await second.goto("/editor/");
+  await expect(name(second)).toHaveText("pets.csv", { timeout: 20_000 });
+  await expect(cell(second, 0, 0)).toHaveText("Momo");
+  await second.getByRole("button", { name: "Show the other one" }).click();
+  await expect(name(second)).toHaveText("towns.csv", { timeout: 20_000 });
+  await expect(cell(second, 0, 0)).toHaveText("Hastings");
+  await looked(second);
+  await second.getByRole("button", { name: "Switch back" }).click();
+  await expect(name(second)).toHaveText("pets.csv", { timeout: 20_000 });
+  await expect(cell(second, 0, 0)).toHaveText("Momo");
+  expect(problems).toEqual([]);
+});
+
 test("moves, renames, sorts and resizes columns at their headings", async ({ page }) => {
   await upload(page, pets);
   await headings(page).nth(1).dblclick();
@@ -221,6 +257,18 @@ test("opens every tool", async ({ page }) => {
       await expect(label(page).getByRole("group", { name: "Number columns" }).getByRole("checkbox")).toHaveCount(2);
       await label(page).getByRole("button", { name: "Show all columns" }).click();
       await expect(label(page).getByRole("group", { name: "Number columns" }).getByRole("checkbox")).toHaveCount(9);
+      await label(page).getByRole("button", { name: "Show fewer columns" }).click();
+      await expect(label(page).getByRole("group", { name: "Number columns" }).getByRole("checkbox")).toHaveCount(2);
+      // A page that has lost its focus listens to Escape as well.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    }
+    if (name === "Sort rows") {
+      // A menu closes before the panel does.
+      await page.getByRole("group", { name: "Tools" }).getByRole("button", { name: "Cells" }).click();
+      await expect(page.getByRole("menuitem", { name: "Change case" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: "Change case" })).toBeHidden();
+      await expect(label(page).getByRole("heading", { level: 2, name })).toBeVisible();
     }
     if (["Filter rows", "Write dates one way", "Write numbers one way", "Clean phone numbers", "Change case", "Trim whitespace"].includes(name)) {
       await settle(page, 300);

@@ -32,6 +32,9 @@ test("puts own files into one table and keeps them on the line", async ({ page }
   ]);
   await expect(page.getByText("This file has a .xlsx extension")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 3 })).toHaveCount(3);
+  // The free place at the end of the line opens the picker as well.
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: /^Add files/ }).click()]);
+  expect(picker.isMultiple()).toBe(true);
   await settle(page, 700);
   await shoot(page, "batch-own-files");
   await page.getByLabel("All in one table").check();
@@ -43,6 +46,28 @@ test("puts own files into one table and keeps them on the line", async ({ page }
   await expect(page.getByRole("heading", { name: "south.csv" })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Clear the line" }).click();
   await expect(page.getByText("The line is empty.")).toBeVisible();
+});
+
+test("shows the line of another tab", async ({ page, context }) => {
+  const names = (tab: typeof page) => tab.getByRole("heading", { level: 3 });
+  const add = async (tab: typeof page, name: string) => {
+    await tab.locator('input[type="file"]').setInputFiles(file(name, "Name,Town\n Ada ,York\n"));
+    await expect(tab.getByRole("heading", { name })).toBeVisible({ timeout: 20_000 });
+    await tab.waitForTimeout(1300);
+  };
+  await page.goto("/batch/");
+  await settle(page, 1200);
+  await add(page, "north.csv");
+  const second = await context.newPage();
+  await second.goto("/batch/");
+  await expect(names(second)).toHaveText(["north.csv"], { timeout: 20_000 });
+  await settle(second, 1200);
+  await add(second, "south.csv");
+  await add(page, "east.csv");
+  await second.reload();
+  await expect(names(second)).toHaveText(["north.csv", "east.csv"], { timeout: 20_000 });
+  await second.getByRole("button", { name: "Show the other one" }).click();
+  await expect(names(second)).toHaveText(["north.csv", "south.csv"], { timeout: 20_000 });
 });
 
 test("fits a phone", async ({ page }) => {

@@ -1,6 +1,6 @@
 "use client";
 import { ScanText } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { faultText } from "@/components/faults";
 import { Peg, Pulley } from "@/components/line-parts";
 import { t } from "@/i18n";
@@ -47,6 +47,22 @@ export function Workspace({ file }: { file: OpenFile }) {
   const desk = useDesk(file, grid);
   useDeskCommands(desk, () => field.current?.focus());
   const { seen, shown, panel, search } = desk;
+  const leave = useEffectEvent(() => {
+    desk.show(null);
+    desk.focusGrid();
+  });
+  // Escape closes the panel from anywhere, unless a field, the table, a menu or a dialog has a use for it.
+  const hangs = panel !== null;
+  useEffect(() => {
+    if (!hangs) return;
+    const press = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector("dialog:modal, :popover-open")) return;
+      event.preventDefault();
+      leave();
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [hangs]);
   const opening = file.opening !== null && file.opening !== file.opened?.file.name;
   return (
     <div className="desk" data-panel={panel?.kind}>
@@ -79,16 +95,7 @@ export function Workspace({ file }: { file: OpenFile }) {
           </div>
         ) : null}
       </div>
-      <aside
-        className="side"
-        aria-label={t("Wash programme")}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || event.defaultPrevented || !panel) return;
-          event.preventDefault();
-          desk.show(null);
-          desk.focusGrid();
-        }}
-      >
+      <aside className="side" aria-label={t("Wash programme")}>
         <span className="rope" aria-hidden="true" />
         <Pulley />
         <Peg />

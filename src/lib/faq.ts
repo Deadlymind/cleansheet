@@ -17,7 +17,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Is my work still there when I come back?",
-    a: "Yes. The table and your steps are kept in this browser until you open another file or clear them on the privacy page. Nobody else can see them.",
+    a: "Yes. The table and your steps are kept in this browser, and so is the table you worked on before it. They stay until you open other files or clear them on the privacy page. Nobody else can see them.",
     symbol: "spaces",
   },
   {

@@ -12,7 +12,7 @@ import { locale, t } from "@/i18n";
 import { readKey, toast, useDraft, useHistory, useIntake, writeKey } from "@/kit";
 import { collect, handOver } from "@/lib/hand-over";
 import { keepProgramme } from "@/lib/programmes";
-import { editorKeys } from "@/lib/saved";
+import { editorKeys, fileOf as storedFile, keepFile } from "@/lib/saved";
 import { faultFrom } from "@/machine/client";
 import { type Kept, type Marks, readKept, type Widths } from "./kept";
 import { TableSource } from "./table-source";
@@ -57,8 +57,48 @@ export function useFile() {
     const { file, sample, language } = opened;
     return { name: file.name, size: file.size, language, sample, work, widths, marks, options, title };
   }, [opened, work, widths, marks, options, title]);
+
+  /** The file that belongs to a stored draft. */
+  const fileOf = async (work: Kept): Promise<File | null> => (work.sample ? sampleFile(work.sample) : storedFile(work));
+  const keep = (file: File) =>
+    keepFile(file).then(
+      () => setUnsafe(false),
+      () => setUnsafe(true),
+    );
+  const open = async (file: File, { sample = null, from = null }: { sample?: SampleId | null; from?: Kept | null } = {}): Promise<boolean> => {
+    setOpening(file.name);
+    const language = from?.language ?? locale();
+    try {
+      const made = await source.open({ name: file.name, file, language, columnName: t("Column {index}") });
+      if (!made) return false;
+      const back = from && made.sheets.includes(from.work.sheet) ? from : null;
+      line.reset(back ? back.work : startWork(made.sheet));
+      setOpened({ token: made.token, file, sample, language, sheets: made.sheets });
+      setMarks(back?.marks ?? noMarks);
+      setWidths(back?.widths ?? {});
+      setOptions(back?.options ?? {});
+      setTitle(back?.title ?? "");
+      if (!sample) void keep(file);
+      return true;
+    } catch (error) {
+      toast.error(t("Couldn't open {file}", { file: file.name }), { id: "open", description: faultText(faultFrom(error)) });
+      return false;
+    } finally {
+      setOpening((now) => (now === file.name ? null : now));
+    }
+  };
+
+  /** Goes on with other work in place of the current one. */
+  const change = async (back: Kept | null) => {
+    if (!back) return;
+    const file = await fileOf(back);
+    if (file) await open(file, { sample: back.sample, from: back });
+    else toast.error(t("{name} is no longer kept in this browser. Open the file again.", { name: back.name }));
+  };
   const draft = useDraft<Kept>(editorKeys.work, kept, (value) => {
-    stored.current = readKept(value);
+    // Later on this is the work of another tab, which somebody wants to see here.
+    if (begun.current) void change(readKept(value));
+    else stored.current = readKept(value);
   });
 
   // Opening a file takes a while, and people go on working meanwhile.
@@ -73,12 +113,6 @@ export function useFile() {
     );
     if (kept) setLast(file.name);
   };
-  /** The file that belongs to a stored draft. */
-  const fileOf = async ({ name, size, sample }: Kept): Promise<File | null> => {
-    if (sample) return sampleFile(sample);
-    const file = await readKey<unknown>(editorKeys.file).catch(() => undefined);
-    return file instanceof File && file.name === name && file.size === size ? file : null;
-  };
   /** Nobody loses work by opening another file: the one before stays within reach. */
   const putAside = async () => {
     const back = stored.current;
@@ -89,34 +123,6 @@ export function useFile() {
     } else if (back && !back.sample && isTouched(back.work)) {
       const file = await fileOf(back);
       if (file) await keepLast(file, back);
-    }
-  };
-
-  const open = async (file: File, { sample = null, from = null }: { sample?: SampleId | null; from?: Kept | null } = {}): Promise<boolean> => {
-    setOpening(file.name);
-    const language = from?.language ?? locale();
-    try {
-      const made = await source.open({ name: file.name, file, language, columnName: t("Column {index}") });
-      if (!made) return false;
-      const back = from && made.sheets.includes(from.work.sheet) ? from : null;
-      line.reset(back ? back.work : startWork(made.sheet));
-      setOpened({ token: made.token, file, sample, language, sheets: made.sheets });
-      setMarks(back?.marks ?? noMarks);
-      setWidths(back?.widths ?? {});
-      setOptions(back?.options ?? {});
-      setTitle(back?.title ?? "");
-      if (!sample) {
-        writeKey(editorKeys.file, file).then(
-          () => setUnsafe(false),
-          () => setUnsafe(true),
-        );
-      }
-      return true;
-    } catch (error) {
-      toast.error(t("Couldn't open {file}", { file: file.name }), { id: "open", description: faultText(faultFrom(error)) });
-      return false;
-    } finally {
-      setOpening((now) => (now === file.name ? null : now));
     }
   };
 
@@ -169,6 +175,13 @@ export function useFile() {
       } else if (tables.length) void openOwn(tables[0]);
     },
   });
+
+  // Work is worth nothing without its file, and another tab may have let go of it.
+  const own = opened && !opened.sample ? opened.file : null;
+  const keepOwn = useEffectEvent((file: File) => void keep(file));
+  useEffect(() => {
+    if (draft.savedAt && own) keepOwn(own);
+  }, [draft.savedAt, own]);
 
   const begin = useEffectEvent(async () => {
     const before = await readKey<{ file?: unknown }>(editorKeys.last).catch(() => undefined);
