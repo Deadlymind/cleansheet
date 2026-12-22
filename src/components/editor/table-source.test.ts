@@ -39,7 +39,7 @@ describe("the table of the editor", () => {
     const slow = pattern("s", "slow");
     FakeWorker.hangs = ({ call, in: input }) => {
       const { steps, trial } = input as Ask;
-      return call === "show" && [...steps, trial?.step].some((step) => step?.kind === "replace" && step.find === slow.find && !step.off);
+      return call === "show" && [...steps, trial?.step].some((step) => step?.kind === "replace" && step.find === "slow" && !step.off);
     };
     const source = await open("Name\nada\n", new TableSource(40));
     source.show({ ...plain, steps: [quick] });
