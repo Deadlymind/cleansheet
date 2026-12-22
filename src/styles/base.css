@@ -59,6 +59,15 @@
   --k-font: var(--font-text);
   --k-display: var(--font-head);
 }
+/* Parkinsans lacks these letters. A whole word in Mulish looks better than one in two typefaces. */
+:root:is(:lang(vi), :lang(ru), :lang(uk)) {
+  --font-head: var(--font-mulish), system-ui, sans-serif;
+}
+/* This font has nothing but the script of the language, so Latin words beside it stay in the fonts of the site. */
+:root:is(:lang(ar), :lang(ur), :lang(hi), :lang(bn)) {
+  --font-text: "Loadout Script", var(--font-mulish), system-ui, sans-serif;
+  --font-head: "Loadout Script", var(--font-parkinsans), system-ui, sans-serif;
+}
 .dark {
   color-scheme: dark;
   --sky: #0b1c2e;
@@ -147,6 +156,10 @@ h3 {
   font-size: 1.375rem;
   letter-spacing: -0.012em;
   line-height: 1.2;
+}
+/* Lines end between phrases, not inside a word. */
+:is(h1, h2, h3):lang(ja) {
+  word-break: auto-phrase;
 }
 p {
   margin: 0;

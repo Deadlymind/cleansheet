@@ -7,7 +7,7 @@ import { LanguageRuntime } from "./language";
 import "@/styles/base.css";
 import "@/styles/site.css";
 
-// Parkinsans has Latin letters only. Without its stand-in, headings in Cyrillic and Vietnamese fall to Mulish.
+// Parkinsans has Latin letters only. Without its stand-in, other letters in a heading fall to Mulish.
 const parkinsans = Parkinsans({ variable: "--font-parkinsans", subsets: ["latin"], display: "swap", adjustFontFallback: false });
 const mulish = Mulish({ variable: "--font-mulish", subsets: ["latin"], display: "swap" });
 

@@ -14,7 +14,7 @@
   gap: 11px;
   flex: none;
   min-height: 44px;
-  font: 750 1.3125rem/1 var(--font-head);
+  font: 750 1.3125rem/1 var(--font-parkinsans), sans-serif;
   letter-spacing: -0.02em;
   text-decoration: none;
 }

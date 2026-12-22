@@ -19,7 +19,7 @@
     display: flex;
     align-items: center;
     gap: 17px;
-    font: 750 42px/1 var(--font-head);
+    font: 750 42px/1 var(--font-parkinsans), sans-serif;
     letter-spacing: -0.02em;
   }
   .card-head img {
@@ -37,9 +37,14 @@
     letter-spacing: -0.034em;
     text-wrap: balance;
   }
+  .card-text:lang(de),
+  .card-text:lang(es) {
+    font-size: 80px;
+  }
+  .card-text:lang(nl),
   .card-text:lang(tr),
   .card-text:lang(id) {
-    font-size: 78px;
+    font-size: 74px;
   }
   .card-text:lang(ar),
   .card-text:lang(ur),
@@ -55,6 +60,9 @@
     font-size: 80px;
     line-height: 1.16;
     letter-spacing: 0;
+  }
+  .card-text:lang(ja) {
+    word-break: auto-phrase;
   }
   .card-text:lang(ru),
   .card-text:lang(uk),
