@@ -32,12 +32,12 @@ let washed: Promise<WashedSociety> | null = null;
 /** Runs the sock society's whole list through the wash, once. */
 export function washSociety(): Promise<WashedSociety> {
   washed ??= (async () => {
-    const { steps } = await suggestForSociety(homeMachine);
+    const { steps, monthly } = await suggestForSociety(homeMachine);
     const shown = await homeMachine.call("show", { ...plainAsk, steps });
     if (!shown) throw new Error("The wash was interrupted");
     const { profiles } = await reportOf(shown.version);
     const rows = (await homeMachine.call("rows", { version: shown.version, from: 0, to: shown.rows })) ?? [];
-    return { columns: shown.columns, profiles, rows, steps };
+    return { columns: shown.columns, profiles, rows, steps, monthly };
   })();
   washed.catch(() => {
     washed = null;

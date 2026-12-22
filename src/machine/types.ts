@@ -20,7 +20,7 @@ export type Ask = {
   touched: boolean;
 };
 
-export type Summary = Pick<Outcome, "unit" | "changed" | "doubtful" | "unread" | "missing" | "problem">;
+export type Summary = Pick<Outcome, "unit" | "changed" | "doubtful" | "unread" | "missing" | "problem" | "learnt">;
 
 /** A value that can be read in two ways, or in none. */
 export type Doubt = { column: string; value: string; count: number };

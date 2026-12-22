@@ -4,7 +4,7 @@
  */
 import { dateFormats } from "./dates";
 import { keyOf } from "./similar";
-import { isByHand, type Job, type Lookup, type Step, type StepKind } from "./steps";
+import { isByHand, type Job, type Learnt, type Lookup, type Step, type StepKind } from "./steps";
 import type { Column, Columns, Table } from "./table";
 
 export type Programme = {
@@ -69,6 +69,16 @@ export function withColumns(step: Step, idOf: (id: string) => string): Step {
     default:
       return { ...step, columns: step.columns === "all" ? "all" : step.columns.map(idOf) };
   }
+}
+
+/**
+ * A step takes along what this file has taught about it. The list of April may hold nothing but dates like
+ * 04/03, and then only the programme knows that the month comes first.
+ */
+export function knowing(step: Step, learnt: Learnt | undefined): Step {
+  if (step.kind === "dates" && step.order === "auto" && (learnt === "day" || learnt === "month")) return { ...step, usual: learnt };
+  if (step.kind === "numbers" && step.reading === "auto" && (learnt === "." || learnt === ",")) return { ...step, usual: learnt };
+  return step;
 }
 
 /** Keeps the steps for other files. What was changed by hand stays behind. */
@@ -162,10 +172,11 @@ const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Ki
     keepPlus: flag(from.keepPlus),
     dropExtension: flag(from.dropExtension),
   }),
-  dates: (from) => ({ columns: texts(from.columns, 5000), order: one(from.order, ["auto", "day", "month"]), format: one(from.format, dateFormats), language: /^[a-z]{2}$/.test(text(from.language, 8)) ? text(from.language) : "en", keepTime: flag(from.keepTime) }),
+  dates: (from) => ({ columns: texts(from.columns, 5000), order: one(from.order, ["auto", "day", "month"]), ...(from.usual !== undefined && { usual: one(from.usual, ["day", "month"]) }), format: one(from.format, dateFormats), language: /^[a-z]{2}$/.test(text(from.language, 8)) ? text(from.language) : "en", keepTime: flag(from.keepTime) }),
   numbers: (from) => ({
     columns: texts(from.columns, 5000),
     reading: one(from.reading, ["auto", ".", ","]),
+    ...(from.usual !== undefined && { usual: one(from.usual, [".", ","]) }),
     decimal: one(from.decimal, [".", ","]),
     thousands: one(from.thousands, ["", ",", ".", " ", "'"]),
     places: from.places === null ? null : whole(from.places, 0, 10),

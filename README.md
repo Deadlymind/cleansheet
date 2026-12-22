@@ -1,149 +1,73 @@
 # CleanSheet
 
-**Live site: [cleansheet.deadlymind.com](https://cleansheet.deadlymind.com)**
+![The home page of CleanSheet: a dirty table hangs on a washing line, with coffee rings around stray spaces and crumpled columns where dates and phone numbers are written in several ways](.github/screenshot.jpg)
 
-A free online CSV and Excel cleaner that runs entirely in the browser. There is no backend, database, authentication or paid API: files are parsed, cleaned and exported on the user's device.
+**Live at [cleansheet.deadlymind.com](https://cleansheet.deadlymind.com)**
 
-## Features
+Dirty tables go in, clean sheets come out. CleanSheet opens a CSV or Excel file, looks it over, says what is wrong with it and mends it, step by step or with one button. It runs entirely in the browser: no server, no account, no upload.
 
-- **Open files**: drag and drop or browse. Supports CSV, TSV and TXT (the delimiter is detected automatically) and Excel `.xlsx`, `.xlsm`, `.xls` and `.ods`, up to 100 MB.
-- **Worksheets**: pick any worksheet in a multi-sheet workbook.
-- **Spreadsheet preview**: a virtualized grid that handles large files. Double-click a cell or header to edit it, drag headers to reorder columns, drag header edges to resize, and search rows.
-- **Cleaning tools**
-  - Quick clean: trim, remove empty rows and columns, and remove exact duplicates in one step
-  - Remove duplicate rows (on all columns or chosen ones, optionally ignoring case and spaces)
-  - Remove empty rows and empty columns
-  - Trim whitespace (collapse repeated spaces, remove line breaks and invisible characters)
-  - Clean phone numbers: digits only, remove the country codes you list (`+44`, `0044`, or a bare code when the length matches), optionally add a trunk `0`, drop extensions
-  - Change case: UPPER, lower, Title, Sentence
-  - Find and replace: plain text, whole cell, regex, or filling empty cells
-  - Filter rows by a list of values or by condition (equals, contains, starts with, greater than, …), keeping or removing the matches
-  - Sort rows
-  - Rename, reorder and delete columns (column manager, header menu or drag and drop)
-- **History**: undo and redo (Ctrl+Z / Ctrl+Y), jump to any step, or restore the original data.
-- **Before and after stats**: rows, columns, duplicates, empty rows, empty cells and cells with extra spaces.
-- **Export**: CSV (comma, semicolon, tab or pipe, with an optional Excel-friendly BOM) or XLSX.
-- **Leading zeros are kept**: every value is stored as text, Excel number formats such as `00000` are respected on import, and XLSX exports keep zero-prefixed values as text.
-- **Sample data**: a messy contact list (CSV) and a two-sheet sales workbook (XLSX).
-- **Pages and SEO**: landing page, FAQ (with FAQPage JSON-LD), privacy policy, light and dark mode, Open Graph image, `sitemap.xml`, `robots.txt` and a web manifest.
+## What it does
 
-## Tech stack
+**Finds the stains.** Every file is looked through at once: garbled letters (`GarcÃ­a`), stray and invisible spaces, words for nothing (`n/a`, `--`), blank rows and columns, phone numbers, dates and numbers written in several ways, capitals in e-mail addresses, odd spellings of the same thing, duplicate rows, and cells that stand out in their column. Each finding says how many cells it is about, and is fixed on its own or together with the others.
 
-Next.js 16 (App Router, static export) · TypeScript · Tailwind CSS v4 · shadcn/ui (Radix) · SheetJS · PapaParse · Lucide icons · next-themes · Sonner
+**Shows what a tool will do before it does it.** All 19 tools work on a live preview in the table: the new text beside the old one, rows that would go struck through, and the count for the whole file.
 
-## Getting started
+- Rows: remove duplicates (all columns or some, keep the first, the last or the fullest), remove blank rows, filter by values or a condition, sort by several columns
+- Columns: reorder, rename and delete, remove blank columns, split, join, look up columns in a second table
+- Cells: trim, merge similar values, find and replace (also with regular expressions), change case, fill gaps, clear words for nothing, repair garbled letters
+- Formats: phone numbers, dates and numbers written one way. What can be read in two ways is listed and left alone until somebody decides
 
-Requirements: Node.js 20.9 or newer.
+**Remembers the steps.** Every change is a step with a switch: turn it off, change its options, take it out, or go back through the last 100 changes. Steps can be saved as a programme that finds its columns by their headings, whatever their order. It is offered again when the next file fits, and washes any number of files at once: each on its own, as a ZIP, or all in one table.
 
-```bash
-npm install
-npm run dev
-```
+**Works like a spreadsheet.** Type into cells, copy and paste blocks to and from Excel, move with the keyboard, drag columns by their pegs, search the rows. A click on a heading shows how full the column is, how its values are spread and in how many ways they are written.
 
-Open http://localhost:3000. Try http://localhost:3000/editor/?sample=contacts to load the sample data.
+**Reads what is there.** CSV, TSV and TXT with the separator, the encoding (UTF-8, UTF-16 and 15 older ones) and the line with the headings found automatically, and `.xlsx`, `.xlsm`, `.xls` and `.ods` with all their sheets. Leading zeros stay. Out come CSV, TSV, Excel or JSON.
 
-### Scripts
-
-| Script              | What it does                                                         |
-| ------------------- | -------------------------------------------------------------------- |
-| `npm run dev`       | Starts the development server                                        |
-| `npm run build`     | Builds the static site into `out/`                                   |
-| `npm start`         | Serves `out/` locally (runs `npx serve`)                             |
-| `npm run lint`      | Runs ESLint                                                          |
-| `npm run typecheck` | Generates route types and runs `tsc --noEmit`                        |
-| `npm run check`     | Runs lint, type check and build together                             |
-
-## Configuration
-
-| Variable               | Purpose                                                                                                   |
-| ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL` | Your production URL, for example `https://cleansheet.example.com`. Used for canonical URLs, Open Graph, the sitemap and robots.txt. Defaults to `http://localhost:3000`. **Set it at build time.** |
-
-```bash
-NEXT_PUBLIC_SITE_URL=https://your-domain.com npm run build
-```
-
-On Windows PowerShell:
-
-```powershell
-$env:NEXT_PUBLIC_SITE_URL="https://your-domain.com"; npm run build
-```
-
-## Deployment
-
-`next.config.ts` sets `output: "export"`, so `npm run build` produces a fully static site in `out/` that any static host can serve. The site uses trailing slashes (`/editor/` maps to `/editor/index.html`), so no rewrites are needed.
-
-`scripts/fix-export.mjs` runs after every build (npm `postbuild`). Next.js 16 writes the per-segment link-prefetch files into nested folders when the build runs on Windows, which makes in-site link clicks request files that are not there. The script renames them to the file names the browser asks for. It does nothing on macOS and Linux, where the export is already correct.
-
-### Vercel
-
-1. Import the repository in Vercel. The Next.js preset is detected automatically.
-2. Add the `NEXT_PUBLIC_SITE_URL` environment variable.
-3. Deploy. Vercel serves the static export.
-
-### Netlify
-
-- Build command: `npm run build`
-- Publish directory: `out`
-- Environment variable: `NEXT_PUBLIC_SITE_URL`
-
-### Cloudflare Pages
-
-- Framework preset: None
-- Build command: `npm run build`
-- Build output directory: `out`
-- Environment variables: `NEXT_PUBLIC_SITE_URL`, and `NODE_VERSION=20` if needed
-
-### GitHub Pages
-
-Deploy the `out/` folder, for example with the `actions/upload-pages-artifact` and `actions/deploy-pages` actions after running `npm ci && npm run build`. Add an empty `out/.nojekyll` file so the `_next` folder is served.
-
-The site expects to be served from the root of a domain (a custom domain or a `username.github.io` repository). To serve it from a project subpath such as `/cleansheet`, add `basePath: "/cleansheet"` to `next.config.ts`, include the subpath in `NEXT_PUBLIC_SITE_URL`, and update the absolute asset paths in `src/app/manifest.ts` and the sitemap link in `src/components/site/site-footer.tsx`.
-
-### Any other static host (S3, nginx, Apache, …)
-
-Upload the contents of `out/`. Serve `404.html` for unknown paths. For nginx:
-
-```nginx
-location / {
-  try_files $uri $uri/ $uri.html =404;
-}
-error_page 404 /404.html;
-```
-
-## Project structure
-
-```
-src/
-  app/
-    (marketing)/          Landing page, FAQ and privacy (shared header and footer)
-    editor/               The cleaning workspace
-    layout.tsx            Root layout, metadata, theme and toasts
-    sitemap.ts, robots.ts, manifest.ts, icon.svg
-  components/
-    editor/               Workspace: grid, tool dialogs, stats, history, export
-    landing/              Landing page dropzone
-    site/                 Header, footer, logo, theme toggle
-    ui/                   shadcn/ui components
-  lib/
-    data/
-      parse.ts            CSV and Excel parsing (PapaParse and SheetJS), validation
-      transforms.ts       Pure cleaning functions, each returning { dataset, changed, summary }
-      phone.ts            Phone number normalisation
-      stats.ts            Dataset statistics
-      export.ts           CSV and XLSX export
-      sample.ts           Generated sample files
-public/og.png             Open Graph image
-```
-
-All transformations are pure functions over an immutable `Dataset` (`columns` plus string `rows`), so undo and redo are snapshots of previous datasets. History keeps the last 100 steps.
+Light and dark, 20 languages, right to left where it belongs, and it works offline once it has been opened.
 
 ## Privacy
 
-Nothing a user opens is sent anywhere. The app is static HTML, CSS and JavaScript. Files are read with the browser File API and exports are generated as local downloads. The only thing saved is the light or dark theme preference, in `localStorage`.
+Files are read, washed and written on the visitor's device. The open table, the steps and the programmes are kept in this browser's storage so that closing the tab loses nothing, and can be cleared on the privacy page. Nothing is sent anywhere.
 
-## Limitations
+## How it is built
 
-- Very large files (several hundred thousand rows with many columns) are limited by the browser's memory, because everything runs on the main thread.
-- Formulas in Excel files are imported as their calculated values, and cell styling is not kept on export.
-- When a CSV that contains values with leading zeros is opened in Excel, Excel may strip those zeros. Export to XLSX to keep them.
+Next.js 16 (static export), React 19, TypeScript and plain CSS. SheetJS and Papa Parse read and write the files. There is no UI library.
+
+- **The washing machine is a web worker** (`src/machine`). It holds the table and answers questions: show these steps, give me rows 4,000 to 4,064, what would this step change. The page never holds more than the rows near the screen, so 100,000 rows scroll like 100.
+- **A table is a list of columns, and every step is a pure function** (`src/engine`). A step copies only the columns it changes, so the table after each step is kept and undo, switches and previews cost next to nothing. Changing a step in the middle only runs what comes after it.
+- **Findings are not a second opinion.** The scan makes the very job that would mend the problem and counts what it changes, so the number in the list is the number of cells that will change.
+- **Formats are decided by the whole column.** `03/04/2026` is only read when other dates in the column show which comes first, day or month. The same goes for `1,234` and for phone numbers without a country. A saved programme takes that knowledge along, because next month's file may be too short to tell.
+- **Similar values** are found with a key that ignores capitals, accents, punctuation and word order, and with the number of letters that differ. The first kind is merged by default, the second only suggested.
+- **The grid** (`src/components/editor/grid.tsx`) draws only the rows and columns in view, moves the focus with `aria-activedescendant`, and stays within the height a browser can lay out, even with a million rows.
+- **Everything on the line is drawn in SVG and CSS**: the pegs, the rope, the stains and the creases. There is no picture on the site.
+
+```
+src/app          pages, fonts, language switch
+src/engine       the table, all steps, findings, reading and writing files
+src/machine      the web worker and the client that talks to it
+src/components   home page, workspace (editor), many files (batch), marks and symbols
+src/kit          shared by all Loadout apps: files in and out, commands, history, drafts, offline
+e2e              browser tests
+```
+
+## Development
+
+Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm test           # unit tests
+npm run check      # lint, types, unit tests and build
+npm run e2e        # browser tests on the built site
+```
+
+`npm run build` writes a static site to `out/`, which any web host can serve. Set `NEXT_PUBLIC_SITE_URL` to its address for the links, the sitemap and the preview pictures.
+
+## Limits
+
+- Files up to 100 MB. Beyond some hundred thousand rows the memory of the device decides.
+- Formulas come in as their results, and the looks of an Excel sheet (colours, column widths) are not kept.
+- Excel drops leading zeros when it opens a CSV file. Choose Excel as the format to keep them there too.
+
+Part of [Loadout](https://loadout.deadlymind.com), a set of free tools that keep files on the device.

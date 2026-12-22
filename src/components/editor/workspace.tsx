@@ -2,7 +2,7 @@
 import { ScanText } from "lucide-react";
 import { useRef } from "react";
 import { faultText } from "@/components/faults";
-import { Peg } from "@/components/line-parts";
+import { Peg, Pulley } from "@/components/line-parts";
 import { t } from "@/i18n";
 import { useLocale } from "@/use-locale";
 import { ColumnPanel } from "./column-panel";
@@ -90,6 +90,7 @@ export function Workspace({ file }: { file: OpenFile }) {
         }}
       >
         <span className="rope" aria-hidden="true" />
+        <Pulley />
         <Peg />
         <Peg />
         <div className="side-in">

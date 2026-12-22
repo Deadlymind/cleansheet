@@ -37,7 +37,7 @@ type View = {
 
 export const faultOf = (error: unknown): Fault => (error instanceof ReadError ? { problem: error.problem, detail: error.detail } : { problem: "unexpected", detail: error instanceof Error ? error.message : String(error) });
 
-const summary = ({ unit, changed, doubtful, unread, missing, problem }: Outcome): Summary => ({ unit, changed, doubtful, unread, missing, problem });
+const summary = ({ unit, changed, doubtful, unread, missing, problem, learnt }: Outcome): Summary => ({ unit, changed, doubtful, unread, missing, problem, learnt });
 const spaceOptions = { repeated: true, breaks: false, invisible: true };
 
 /** The rounds of a wash. After each one the table is looked at again, because clean cells show more. */

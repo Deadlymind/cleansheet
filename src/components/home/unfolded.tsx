@@ -151,6 +151,7 @@ export function Unfolded() {
           <div className="towel-panel" style={vars({ "--i": 3 })}>
             <h3 data-user-content="">{plural(profile.shapeCount, "Written in {count} way", "Written in {count} ways")}</h3>
             <ValueBars rows={profile.shapes.slice(0, 8).map(({ shape, example, count }) => ({ key: shape, label: example.trim(), count }))} rest={profile.shapeCount > 8 ? profile.filled - profile.shapes.slice(0, 8).reduce((sum, { count }) => sum + count, 0) : 0} restValues={Math.max(0, profile.shapeCount - 8)} />
+            <p className="towel-note">One example for each way, and how many cells look like it.</p>
           </div>
         </div>
       </div>

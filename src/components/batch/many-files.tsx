@@ -16,7 +16,7 @@ import { fileName, save, toast, useCommands, useDraft, useIntake } from "@/kit";
 import { amount, counted } from "@/lib/figures";
 import { collect } from "@/lib/hand-over";
 import { keepProgramme, onProgrammes, savedProgrammes } from "@/lib/programmes";
-import { monthlyProgramme, suggestForSociety } from "@/lib/society";
+import { suggestForSociety } from "@/lib/society";
 import { MachineClient } from "@/machine/client";
 import { useLocale } from "@/use-locale";
 import { cellsCleaned, type Item, Queue, sumUp } from "./queue";
@@ -132,7 +132,7 @@ export function ManyFiles() {
     if (!draft.ready || queue.files().length) return;
     let current = true;
     suggestForSociety(machine)
-      .then((suggested) => current && setMonthly(monthlyProgramme(suggested)))
+      .then((suggested) => current && setMonthly(suggested.monthly))
       .catch(() => queue.go());
     return () => {
       current = false;
@@ -198,7 +198,7 @@ export function ManyFiles() {
           <h2 id={`${id}-programme`}>Wash programme</h2>
           <select aria-labelledby={`${id}-programme`} className="field" value={choice} onChange={(event) => setChoice(event.target.value)} data-user-content="">
             <option value={basic}>{t("Basic wash")}</option>
-            {monthly ? <option value={sampleId}>{t("Sample: the sock society’s monthly list")}</option> : null}
+            {monthly ? <option value={sampleId}>{t("Sample: monthly sock list")}</option> : null}
             {saved?.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.name}

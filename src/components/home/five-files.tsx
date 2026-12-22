@@ -9,7 +9,6 @@ import { branchFiles } from "@/engine/sample";
 import { cornerOf } from "@/engine/table";
 import { plural, t } from "@/i18n";
 import { toast } from "@/kit";
-import { monthlyProgramme } from "@/lib/society";
 import type { Washed } from "@/machine/types";
 import { useLocale } from "@/use-locale";
 import { demoSteps } from "./demo";
@@ -27,7 +26,7 @@ export function FiveFiles() {
     setBusy(true);
     setDone([]);
     try {
-      const programme = monthlyProgramme(await washSociety());
+      const { monthly: programme } = await washSociety();
       for (const { name, text } of files) {
         const washed = await homeMachine.call("batch", { id: name, name, file: new Blob([text]), language: "en", columnName: "Column {index}", programme });
         setDone((list) => [...list, washed]);

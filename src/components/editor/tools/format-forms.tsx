@@ -96,7 +96,11 @@ export function DatesForm({ desk, job, set }: FormProps<"dates">) {
         value={job.order}
         onChange={(order) => set({ ...job, order })}
         options={[
-          { value: "auto", label: t("What the other dates show"), note: t("Dates that can be read in two ways are left alone when the others give no answer.") },
+          {
+            value: "auto",
+            label: t("What the other dates show"),
+            note: job.usual ? t("When they give no answer: {way}, as in the file this programme was made with.", { way: job.usual === "day" ? t("Day first: 3 April") : t("Month first: 4 March") }) : t("Dates that can be read in two ways are left alone when the others give no answer."),
+          },
           { value: "day", label: t("Day first: 3 April") },
           { value: "month", label: t("Month first: 4 March") },
         ]}
@@ -146,7 +150,11 @@ export function NumbersForm({ desk, job, set }: FormProps<"numbers">) {
         value={job.reading}
         onChange={(reading) => set({ ...job, reading })}
         options={[
-          { value: "auto", label: t("What the other numbers show"), note: t("Numbers that can be read in two ways are left alone when the others give no answer.") },
+          {
+            value: "auto",
+            label: t("What the other numbers show"),
+            note: job.usual ? t("When they give no answer: {way}, as in the file this programme was made with.", { way: job.usual === "." ? t("One thousand two hundred and thirty-four") : t("A little more than one") }) : t("Numbers that can be read in two ways are left alone when the others give no answer."),
+          },
           { value: ".", label: t("One thousand two hundred and thirty-four") },
           { value: ",", label: t("A little more than one") },
         ]}

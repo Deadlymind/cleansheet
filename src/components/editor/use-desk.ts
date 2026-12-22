@@ -167,6 +167,8 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
       if (!made.length) return;
       set((now) => (sheetOf(now).steps === start ? withSheet(now, { steps: [...start, ...made] }) : now));
       tell(t("Washed"), plural(made.length, "{count} step", "{count} steps"));
+      // The button that was pressed is gone now. The keyboard goes on in the clean table.
+      if (!isNarrow()) grid.current?.focus();
     } finally {
       setWashing(false);
     }
@@ -341,7 +343,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     nameAt,
     /** What a step did, null when it is switched off, and undefined while that is not known yet. */
     outcomeOf: (id: string) => outcomes.get(id),
-    widthOf: (id: string) => file.widths[widthKey(sheet, id)] ?? seen.widths.get(id) ?? 160,
+    widthOf: (id: string) => Math.max(file.widths[widthKey(sheet, id)] ?? seen.widths.get(id) ?? 160, seen.spread.get(id) ?? 0),
     /** Null gives the column the width it needs. */
     setWidth: (id: string, width: number | null) => {
       const mine = widthKey(sheet, id);

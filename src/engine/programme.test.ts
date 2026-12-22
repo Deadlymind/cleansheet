@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { numberDefaults } from "./numbers";
 import { phoneDefaults } from "./phones";
-import { fitProgramme, makeProgramme, openProgramme, readSteps, writeProgramme } from "./programme";
-import { type Step, wash } from "./steps";
+import { fitProgramme, knowing, makeProgramme, openProgramme, readSteps, writeProgramme } from "./programme";
+import { type Job, type Step, wash } from "./steps";
 import { rowsOf, tableOf } from "./table";
 
 const march = tableOf(["Name", "Town", "Phone"], [[" ada ", "new york", "(212) 555-0143"]]);
@@ -29,6 +30,26 @@ describe("programmes", () => {
     const clean = wash(april, fitted).table;
     expect(clean.columns.map(({ name }) => name)).toEqual(["PHONE", "Joined", "One", "Two", "Name"]);
     expect(rowsOf(clean)).toEqual([["+12125550199", "x", "LOS", "angeles", "Bo"]]);
+  });
+  it("takes along what the first file has taught it about dates and numbers", () => {
+    const jobs: Job[] = [
+      { kind: "dates", columns: ["c0"], order: "auto", format: "iso", language: "en", keepTime: true },
+      { kind: "numbers", columns: ["c1"], ...numberDefaults },
+    ];
+    const list = jobs.map((job, index): Step => ({ id: `s${index}`, ...job }));
+    const long = tableOf(["Day", "Sum"], [["03/19/2026", "1.234,50"], ["04/08/2026", "2.000"]]);
+    const short = tableOf(["Day", "Sum"], [["04/08/2026", "2.000"]]);
+    const { outcomes } = wash(long, list);
+    expect(outcomes.map(({ learnt }) => learnt)).toEqual(["month", ","]);
+    // Alone, the short list cannot be read. With the programme it can.
+    expect(rowsOf(wash(short, list).table)).toEqual([["04/08/2026", "2.000"]]);
+    const made = makeProgramme("p2", "Sums", list.map((step, index) => knowing(step, outcomes[index].learnt)), long.columns);
+    const passedOn = openProgramme(writeProgramme(made));
+    expect(passedOn?.steps).toEqual(made.steps);
+    expect(rowsOf(wash(short, fitProgramme(made, short).steps).table)).toEqual([["2026-04-08", "2000"]]);
+    // What the next file shows by itself counts more.
+    const other = tableOf(["Day", "Sum"], [["19/03/2026", "2.5"], ["04/08/2026", "2.000"]]);
+    expect(rowsOf(wash(other, fitProgramme(made, other).steps).table)[1]).toEqual(["2026-08-04", "2.000"]);
   });
   it("says which columns are not there and does the rest", () => {
     const other = tableOf(["Name", "Telephone"], [[" bo ", "212 555 0199"]]);

@@ -3,6 +3,7 @@ import { type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref, useEf
 import { flushSync } from "react-dom";
 import { Pulley } from "@/components/line-parts";
 import type { FindingKind } from "@/engine/findings";
+import { columnsOf } from "@/engine/programme";
 import { t } from "@/i18n";
 import { isWriting } from "@/kit";
 import { vars } from "@/lib/vars";
@@ -64,7 +65,8 @@ export function Grid({ desk, ref }: { desk: Desk; ref: Ref<GridHandle> }) {
       height: Math.max(0, scroll.clientHeight - (top.current?.offsetHeight ?? 0)),
       width: Math.max(0, scroll.clientWidth - margin),
     };
-    scroll.style.setProperty("--turn", `${(scroll.scrollLeft * 1.6).toFixed(1)}deg`);
+    // Every pulley of the workspace turns with the line.
+    scroll.closest<HTMLElement>(".desk")?.style.setProperty("--turn", `${(scroll.scrollLeft * 1.6).toFixed(1)}deg`);
     setLook((now) => (now.top === next.top && now.left === next.left && now.height === next.height && now.width === next.width ? now : next));
   };
   const resized = useEffectEvent(measure);
@@ -109,6 +111,19 @@ export function Grid({ desk, ref }: { desk: Desk; ref: Ref<GridHandle> }) {
     if (left < scroll.scrollLeft) scroll.scrollLeft = left;
     else if (right > scroll.scrollLeft + width) scroll.scrollLeft = Math.min(left, right - width);
   };
+  // A tool may be about columns that are out of sight. When it turns to others, they come into view.
+  const step = desk.trial?.step;
+  const made = columns.filter(({ state }) => state === "fresh").map(({ id }) => id);
+  const about = JSON.stringify(!step || step.kind === "layout" ? [] : made.length ? made : columnsOf(step));
+  const settled = desk.effect !== null;
+  const brought = useRef<readonly string[]>([]);
+  const bring = useEffectEvent((ids: readonly string[]) => {
+    const places = ids.flatMap((id) => (brought.current.includes(id) ? [] : [columns.findIndex((column) => column.id === id)])).filter((place) => place >= 0);
+    if (places.length) for (const column of [Math.max(...places), Math.min(...places)]) reveal({ row: -1, column });
+    // Columns grow when the first answer comes in, so until then they are looked for once more.
+    if (settled || !ids.length) brought.current = ids;
+  });
+  useEffect(() => bring(JSON.parse(about) as string[]), [about, settled]);
   const select = (next: Selection) => {
     desk.select(next);
     reveal(next.active);

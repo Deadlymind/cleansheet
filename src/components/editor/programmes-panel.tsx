@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { describe, stepLooks } from "@/components/steps/words";
 import { CareSymbol } from "@/components/symbols";
-import { makeProgramme, openProgramme, type Programme, writeProgramme } from "@/engine/programme";
+import { knowing, makeProgramme, openProgramme, type Programme, writeProgramme } from "@/engine/programme";
 import { isByHand } from "@/engine/steps";
 import { t } from "@/i18n";
 import { fileName, save, toast } from "@/kit";
@@ -72,7 +72,9 @@ export function ProgrammesPanel({ desk }: { desk: Desk }) {
             className="save-steps"
             onSubmit={(event) => {
               event.preventDefault();
-              if (name.trim() && desk.shown) void keep(makeProgramme(newId(), name.trim(), desk.steps, desk.shown.opened.columns));
+              if (!name.trim() || !desk.shown) return;
+              const steps = desk.steps.map((step) => knowing(step, desk.outcomeOf(step.id)?.learnt));
+              void keep(makeProgramme(newId(), name.trim(), steps, desk.shown.opened.columns));
             }}
           >
             <TextLine label={t("Save these steps as")} value={name} onChange={setName} />

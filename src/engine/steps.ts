@@ -27,8 +27,9 @@ type Kinds = {
   doubles: { columns: Columns; ignoreCase: boolean; ignoreSpaces: boolean; keep: "first" | "last" | "fullest" };
   case: { columns: Columns; mode: CaseMode; onlyFlat: boolean };
   phones: { columns: readonly string[] } & PhoneOptions;
-  dates: { columns: readonly string[]; order: DayOrder; format: DateFormat; language: string; keepTime: boolean };
-  numbers: { columns: readonly string[] } & NumberFormat;
+  /** `usual` settles dates and numbers that can be read in two ways when the table gives no answer. */
+  dates: { columns: readonly string[]; order: DayOrder; usual?: "day" | "month"; format: DateFormat; language: string; keepTime: boolean };
+  numbers: { columns: readonly string[]; usual?: "." | "," } & NumberFormat;
   merge: { column: string; groups: readonly { to: string; from: readonly string[] }[]; loose: boolean };
   replace: { columns: Columns; find: string; replace: string; matchCase: boolean; wholeCell: boolean; pattern: boolean };
   fill: { columns: Columns; from: "above" | "below" | "text"; text: string };
@@ -52,6 +53,7 @@ export type JobOf<Kind extends StepKind> = Extract<Job, { kind: Kind }>;
 export type Step = { id: string; off?: boolean } & Job;
 
 export type Unit = "cells" | "rows" | "columns";
+export type Learnt = "day" | "month" | "." | ",";
 export type Outcome = {
   table: Table;
   unit: Unit;
@@ -69,6 +71,8 @@ export type Outcome = {
   missing: readonly string[];
   /** For steps that have to understand a cell: the values they left alone, by column. */
   left?: ReadonlyMap<string, Left>;
+  /** What the clear dates or numbers agree on: which comes first, day or month, or which sign stands before decimals. */
+  learnt?: Learnt;
   problem?: "noColumn" | "lastColumn" | "badPattern" | "nothingToFind";
 };
 
@@ -104,6 +108,9 @@ function mapCells(table: Table, columns: Columns, change: (value: string) => str
   const done = names === table.columns ? table : { ...table, columns: names };
   return outcome(next.size ? withCells(done, next) : done, "cells", changed, { missing, problem: places.length ? undefined : "noColumn" });
 }
+
+/** Columns that disagree have nothing to tell. */
+const alike = (all: ReadonlySet<Learnt>): Learnt | undefined => (all.size === 1 ? [...all][0] : undefined);
 
 /** What a step makes of a cell it can read in two ways: nothing, until somebody decides. */
 const open = { doubtful: true } as const;
@@ -506,27 +513,36 @@ export function run(table: Table, step: Step): Outcome {
       return mapCells(table, step.columns, (value) => changeCase(value, step.mode, step.onlyFlat));
     case "phones":
       return translate(table, step.columns, () => (value) => cleanPhone(value, step));
-    case "dates":
-      return translate(table, step.columns, (values) => {
+    case "dates": {
+      const learnt = new Set<Learnt>();
+      const done = translate(table, step.columns, (values) => {
         const evidence: DateEvidence = { dayFirst: 0, monthFirst: 0 };
         for (const [value, count] of values) weighDate(value, count, evidence);
-        const order = step.order === "auto" ? agreedOrder(evidence) : step.order;
+        const agreed = agreedOrder(evidence);
+        if (agreed) learnt.add(agreed);
+        const order = step.order === "auto" ? (agreed ?? step.usual) : step.order;
         return (value) => {
           const read = readDate(value, true);
           if (!read) return null;
           return read.sure || order ? writeDate(settle(read, order ?? "day"), step.format, step.language, step.keepTime) : open;
         };
       });
-    case "numbers":
-      return translate(table, step.columns, (values) => {
+      return { ...done, learnt: alike(learnt) };
+    }
+    case "numbers": {
+      const learnt = new Set<Learnt>();
+      const done = translate(table, step.columns, (values) => {
         const evidence: NumberEvidence = { dot: 0, comma: 0 };
         for (const [value, count] of values) weighNumber(value, count, evidence);
         const agreed = agreedDecimal(evidence);
+        if (agreed) learnt.add(agreed);
         return (value) => {
           const read = readNumber(value);
-          return read ? (writeNumber(read, step, agreed) ?? open) : null;
+          return read ? (writeNumber(read, step, agreed ?? step.usual ?? null) ?? open) : null;
         };
       });
+      return { ...done, learnt: alike(learnt) };
+    }
     case "merge":
       return mapCells(table, [step.column], merger(step.groups, step.loose));
     case "replace":

@@ -5,7 +5,7 @@
 import type { CellEdit } from "@/engine/steps";
 import { faultFrom, MachineClient } from "@/machine/client";
 import type { Ask, Calls, Fault, Report, Shown, ShownRow } from "@/machine/types";
-import { naturalWidth } from "./widths";
+import { naturalWidth, pairWidth } from "./widths";
 
 const block = 64;
 /** Rows further away are forgotten and asked for again. */
@@ -30,10 +30,13 @@ export type Seen = {
   wave: number;
   /** How wide each column wants to be. Decided when it first appears, so that columns do not jump about. */
   widths: ReadonlyMap<string, number>;
+  /** What columns need while a tool is tried out and the old text stands beside the new one. */
+  spread: ReadonlyMap<string, number>;
   fault: Fault | null;
 };
 const none: ReadonlySet<string> = new Set();
-const start: Seen = { file: 0, shown: null, ask: null, report: null, looked: 0, busy: false, stamp: 0, fresh: none, wave: 0, widths: new Map(), fault: null };
+const noWidths: ReadonlyMap<string, number> = new Map();
+const start: Seen = { file: 0, shown: null, ask: null, report: null, looked: 0, busy: false, stamp: 0, fresh: none, wave: 0, widths: noWidths, spread: noWidths, fault: null };
 
 export class TableSource {
   readonly machine: MachineClient;
@@ -135,13 +138,25 @@ export class TableSource {
     clearTimeout(this.calm);
     // Rows that scroll back into view later should not light up again.
     if (fresh.size) this.calm = setTimeout(() => this.publish({ fresh: none }), 1700);
-    this.publish({ file, ask, shown, fault: null, fresh, wave: seen.wave + (fresh.size ? 1 : 0), widths: this.measured(shown, rows, same ? seen.widths : new Map()), looked: 0, stamp: seen.stamp + 1, ...(!same && { report: null }) });
+    this.publish({ file, ask, shown, fault: null, fresh, wave: seen.wave + (fresh.size ? 1 : 0), widths: this.measured(shown, rows, same ? seen.widths : noWidths), spread: this.spreadOf(ask, shown, rows), looked: 0, stamp: seen.stamp + 1, ...(!same && { report: null }) });
     this.settle();
   }
 
   private measured({ columns }: Shown, rows: readonly ShownRow[], known: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
     const wide = columns.flatMap(({ id, name }, place) => (known.has(id) ? [] : [[id, naturalWidth(name, rows.slice(0, 80).map(({ cells, was }) => cells[place] || (was?.[place] ?? "")))] as const]));
     return wide.length ? new Map([...known, ...wide]) : known;
+  }
+
+  /** Columns only grow while the same tool is open, so that they do not jump with every key. */
+  private spreadOf({ trial }: Ask, { columns }: Shown, rows: readonly ShownRow[]): ReadonlyMap<string, number> {
+    const { ask, spread } = this.seen;
+    if (!trial?.step) return noWidths;
+    const wide = new Map(ask?.trial?.step?.id === trial.step.id ? spread : noWidths);
+    columns.forEach(({ id }, place) => {
+      const pairs = rows.slice(0, 80).flatMap(({ cells, was }) => (was?.[place] === undefined ? [] : [[cells[place], was[place]] as const]));
+      if (pairs.length) wide.set(id, Math.max(wide.get(id) ?? 0, pairWidth(pairs)));
+    });
+    return wide;
   }
 
   /** Which of the new rows say something else than they did a moment ago. */

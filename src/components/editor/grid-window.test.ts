@@ -38,12 +38,17 @@ describe("the part of a table on screen", () => {
     expect(columnsShown(260, 60, edges)).toEqual({ from: 1, to: 4 });
     expect(columnsShown(0, 200, [0])).toEqual({ from: 0, to: 0 });
   });
-  it("drops a dragged column where its middle has passed its neighbours", () => {
+  it("drops a dragged column past every neighbour whose middle its front edge has crossed", () => {
     const edges = [0, 100, 200, 300, 400];
     expect(landing(0, 40, edges)).toBe(0);
-    expect(landing(0, 110, edges)).toBe(1);
+    expect(landing(0, 60, edges)).toBe(1);
+    expect(landing(0, 140, edges)).toBe(1);
     expect(landing(0, 900, edges)).toBe(3);
-    expect(landing(3, -160, edges)).toBe(2);
-    expect(landing(3, -210, edges)).toBe(1);
+    expect(landing(3, -49, edges)).toBe(3);
+    expect(landing(3, -160, edges)).toBe(1);
+    expect(landing(3, -260, edges)).toBe(0);
+    // A wide column only has to reach the middle of a narrow one, not to cover it.
+    expect(landing(1, -30, [0, 60, 360])).toBe(1);
+    expect(landing(1, -31, [0, 60, 360])).toBe(0);
   });
 });

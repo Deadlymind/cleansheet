@@ -44,11 +44,11 @@ export function columnsShown(left: number, room: number, edges: readonly number[
   return { from: Math.max(0, from - spare), to: Math.min(count, to + spare) };
 }
 
-/** Where a column lands when it is dragged by `by` pixels: past every neighbour whose middle it has crossed. */
+/** Where a column lands when it is dragged by `by` pixels: past every neighbour whose middle its front edge has crossed. */
 export function landing(column: number, by: number, edges: readonly number[]): number {
-  const middle = (edges[column] + edges[column + 1]) / 2 + by;
+  const middle = (place: number) => (edges[place] + edges[place + 1]) / 2;
   let to = column;
-  while (to > 0 && middle < (edges[to - 1] + edges[to]) / 2) to -= 1;
-  while (to < edges.length - 2 && middle > (edges[to + 1] + edges[to + 2]) / 2) to += 1;
+  while (by < 0 && to > 0 && edges[column] + by < middle(to - 1)) to -= 1;
+  while (by > 0 && to < edges.length - 2 && edges[column + 1] + by > middle(to + 1)) to += 1;
   return to;
 }

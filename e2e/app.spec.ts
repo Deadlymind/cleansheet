@@ -104,6 +104,7 @@ test("is written in with the keyboard alone, and keeps the work after a reload",
   await page.keyboard.press("Shift+ArrowRight");
   await expect(page.getByText("2 cells selected")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+c");
+  await expect(page.getByText("Copied 2 cells")).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ControlOrMeta+ArrowLeft");
   await page.keyboard.press("ControlOrMeta+v");
@@ -141,8 +142,8 @@ test("moves, renames, sorts and resizes columns at their headings", async ({ pag
   if (!peg || !first) throw new Error("The headings are not on the page");
   await page.mouse.move(peg.x + peg.width / 2, peg.y + peg.height / 2);
   await page.mouse.down();
-  await page.mouse.move(first.x + 60, peg.y + 8, { steps: 10 });
-  await page.waitForTimeout(250);
+  await page.mouse.move(first.x + 74, peg.y + 8, { steps: 10 });
+  await page.waitForTimeout(350);
   await shoot(page, "app-column-dragged");
   await page.mouse.move(first.x + 4, peg.y + 8, { steps: 4 });
   await page.mouse.up();
@@ -236,8 +237,17 @@ test("merges spellings, and lets people choose the right one", async ({ page }) 
   const chicgo = label(page).getByRole("checkbox", { name: "Chicgo 5", exact: true });
   await expect(chicgo).not.toBeChecked();
   await chicgo.check();
-  await expect(label(page).getByText("64 cells will change.")).toBeVisible();
-  await label(page).getByRole("button", { name: "Use “NEW YORK” for all of them" }).click();
+  // The same mistake with a space behind it comes along: five cells and two.
+  await expect(label(page).getByRole("checkbox", { name: "Chicgo 2", exact: true })).toBeChecked();
+  await expect(label(page).getByText("66 cells will change.")).toBeVisible();
+  // One spelling stays as it is: then the rule for all of its kind has to go.
+  const loose = label(page).getByLabel(/^Also merge spellings/);
+  await label(page).getByRole("checkbox", { name: "NEW YORK 3", exact: true }).uncheck();
+  await expect(loose).not.toBeChecked();
+  await expect(label(page).getByText("63 cells will change.")).toBeVisible();
+  await loose.check();
+  await expect(label(page).getByText("66 cells will change.")).toBeVisible();
+  await label(page).getByRole("button", { name: "Use this: NEW YORK", exact: true }).click();
   await apply(page, "Merge similar values");
   await expect(steps(page).getByRole("listitem")).toHaveCount(1);
   await expect(cell(page, 2, 1)).toHaveText("NEW YORK");
@@ -252,8 +262,12 @@ test("filters, splits and joins", async ({ page }) => {
   await apply(page, "Filter rows");
   await expect(size(page)).toContainText("2 rows");
   await tool(page, "Columns", "Split a column");
+  // It starts with the column that is selected, and there is nothing to split in the towns.
+  await expect(label(page).getByText("This sign is in none of the cells.")).toBeVisible();
+  await label(page).getByLabel("Column", { exact: true }).selectOption({ label: "Name" });
   await label(page).getByLabel("Name of new column 1").fill("First");
   await label(page).getByLabel("Name of new column 2").fill("Last");
+  await expect(cell(page, 0, 1)).toHaveText("Ada");
   await shoot(page, "app-split");
   await apply(page, "Split a column");
   await expect(headings(page)).toHaveText(["First", "Last", "Town", "Pay"]);
@@ -350,7 +364,7 @@ test("saves the steps as a programme and runs them on the next file", async ({ p
   await label(page).getByRole("button", { name: "More for Monthly list" }).click();
   await page.getByRole("menuitem", { name: "Run on many files" }).click();
   await expect(page).toHaveURL(/\/batch\/\?programme=/);
-  await expect(page.locator("select").first().locator("option:checked")).toHaveText("Monthly list");
+  await expect(page.getByRole("combobox", { name: "Wash programme" }).locator("option:checked")).toHaveText("Monthly list");
   await expect(page.getByText("The line is empty.")).toBeVisible();
 });
 
@@ -485,7 +499,8 @@ test.describe("on a phone", () => {
     await expect(label(page).getByText(/rows will move/)).toBeVisible();
     await settle(page, 300);
     await shoot(page, "app-phone-tool");
-    await apply(page, "Sort rows");
+    await label(page).getByRole("button", { name: "Sort rows", exact: true }).tap();
+    await expect(label(page)).toBeHidden();
     await dock.getByRole("button", { name: "Download" }).tap();
     await settle(page, 300);
     await shoot(page, "app-phone-export");
