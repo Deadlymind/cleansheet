@@ -294,6 +294,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The old text starts where the cell starts when no new one stands before it. */
+.grid-text:empty {
+  display: none;
+}
 .grid-was {
   position: relative;
   flex: 0 10 auto;
@@ -411,7 +415,7 @@
   min-height: 100%;
   max-height: 260px;
   /* The text stands exactly where it stood in the cell. */
-  padding: calc((var(--row) - 1.4em) / 2 - 2px) 11px calc((var(--row) - 1.4em) / 2 - 2px) 12px;
+  padding: calc(var(--row) / 2 - 13px) 11px calc(var(--row) / 2 - 13px) 12px;
   border: 2px solid var(--focus);
   border-radius: 0;
   background: var(--linen);
@@ -419,7 +423,7 @@
   box-shadow: 5px 6px 0 color-mix(in srgb, var(--ink) 18%, transparent);
   font-size: 15.5px;
   font-weight: 550;
-  line-height: 1.4;
+  line-height: 22px;
   field-sizing: content;
   resize: none;
   outline: 0;

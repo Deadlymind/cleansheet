@@ -1,5 +1,5 @@
 "use client";
-import { Download, FilePlus2, FileX, X } from "lucide-react";
+import { ChevronDown, Download, FilePlus2, FileX, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { faultText } from "@/components/faults";
@@ -10,6 +10,7 @@ import { bookRows, endingFor, exportDefaults, type ExportOptions } from "@/engin
 import { openProgramme, type Programme } from "@/engine/programme";
 import { acceptedFiles } from "@/engine/read";
 import { branchFiles } from "@/engine/sample";
+import type { StepKind } from "@/engine/steps";
 import { cornerOf } from "@/engine/table";
 import { locale, t } from "@/i18n";
 import { fileName, save, toast, useCommands, useDraft, useIntake } from "@/kit";
@@ -52,6 +53,7 @@ export function ManyFiles() {
   const [together, setTogether] = useState(false);
   const [source, setSource] = useState(true);
   const [making, setMaking] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
 
   const samples = items.length > 0 && items.every(({ sample }) => sample);
   const sums = sumUp(items);
@@ -171,6 +173,7 @@ export function ManyFiles() {
   ]);
 
   const nameOf = (column: string) => programme?.columns.find((one) => one.id === column)?.name ?? "";
+  const kinds: readonly StepKind[] = programme ? programme.steps.map((step) => step.kind) : basicSteps;
   const kind = options.kind === "csv" ? `csv${options.separator}` : options.kind;
   return (
     <div className="batch">
@@ -206,7 +209,16 @@ export function ManyFiles() {
             ))}
           </select>
           <p className="batch-note">{choice === basic ? "Every file gets what it needs: only steps that lose nothing and leave nothing to guess." : "The same steps for every file. Columns are found by their headings, wherever they stand."}</p>
-          <ul className="batch-steps" data-user-content="">
+          <button type="button" className="batch-fold" aria-expanded={unfolded} aria-controls={`${id}-steps`} onClick={() => setUnfolded(!unfolded)}>
+            <span className="batch-symbols" aria-hidden="true">
+              {kinds.map((step, index) => (
+                <CareSymbol key={index} name={stepLooks[step].symbol} size={26} />
+              ))}
+            </span>
+            <span>{unfolded ? "Hide the steps" : "Show the steps"}</span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </button>
+          <ul id={`${id}-steps`} className="batch-steps" data-unfolded={unfolded || undefined} data-user-content="">
             {programme
               ? programme.steps.map((step) => (
                   <li key={step.id}>

@@ -51,6 +51,11 @@ test("fits a phone", async ({ page }) => {
   await expect(page.getByText(/rows in, \d+ out/)).toHaveCount(6, { timeout: 20_000 });
   await settle(page);
   await shoot(page, "batch-phone-label");
+  const label = page.getByRole("region", { name: "Wash programme" });
+  await expect(label.getByText("Remove duplicates")).toBeHidden();
+  await label.getByRole("button", { name: "Show the steps" }).click();
+  await expect(label.getByText("Remove duplicates")).toBeVisible();
+  await label.getByRole("button", { name: "Hide the steps" }).click();
   await page.getByRole("heading", { name: "march.csv" }).scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await shoot(page, "batch-phone-files");

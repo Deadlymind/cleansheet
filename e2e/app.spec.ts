@@ -216,7 +216,13 @@ test("opens every tool", async ({ page }) => {
   for (const [group, name, says] of tools) {
     await tool(page, group, name);
     await expect(label(page).getByRole("status")).toHaveText(says);
-    if (["Filter rows", "Write dates one way", "Clean phone numbers", "Trim whitespace"].includes(name)) {
+    if (name === "Write numbers one way") {
+      // The two columns with numbers come first, the others on demand.
+      await expect(label(page).getByRole("group", { name: "Number columns" }).getByRole("checkbox")).toHaveCount(2);
+      await label(page).getByRole("button", { name: "Show all columns" }).click();
+      await expect(label(page).getByRole("group", { name: "Number columns" }).getByRole("checkbox")).toHaveCount(9);
+    }
+    if (["Filter rows", "Write dates one way", "Write numbers one way", "Clean phone numbers", "Change case", "Trim whitespace"].includes(name)) {
       await settle(page, 300);
       await shoot(page, `app-tool-${name.toLowerCase().replaceAll(" ", "-")}`);
     }
@@ -274,6 +280,8 @@ test("filters, splits and joins", async ({ page }) => {
   await shoot(page, "app-split");
   await apply(page, "Split a column");
   await expect(headings(page)).toHaveText(["First", "Last", "Town", "Pay"]);
+  // Joining starts with the selected column and the one behind it.
+  await cell(page, 0, 0).click();
   await tool(page, "Columns", "Join columns");
   await label(page).getByLabel("Name of the new column").fill("Who");
   await label(page).getByLabel("Put between them").selectOption({ label: "Comma" });
@@ -398,10 +406,9 @@ test("writes a workbook with every sheet, and other formats", async ({ page }) =
 test("says why a cell is marked and what the file said in it", async ({ page }) => {
   await open(page);
   const says = page.locator(".status-cell");
-  // The third row has a garbled name, and a phone number in another shape than most.
-  await cell(page, 2, 0).click();
+  await cell(page, 3, 0).click();
   await expect(says).toContainText("Garbled letters");
-  await cell(page, 2, 2).click();
+  await cell(page, 3, 2).click();
   await expect(says).toContainText("Mixed phone numbers");
   await label(page).getByRole("button", { name: "Wash this table" }).click();
   await expect(cell(page, 2, 0)).toHaveText("Paz García");

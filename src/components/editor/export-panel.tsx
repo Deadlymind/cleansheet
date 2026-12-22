@@ -17,8 +17,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
   const { file, options, shown, steps } = desk;
   const set = (more: Partial<ExportOptions>) => file.setOptions((now) => ({ ...now, ...more }));
   const sheets = file.opened?.sheets.length ?? 1;
-  const done = steps.filter(({ off }) => !off).length;
-  const changed = desk.steps.reduce((sum, { id }) => {
+  const changed = steps.reduce((sum, { id }) => {
     const outcome = desk.outcomeOf(id);
     return sum + (outcome?.unit === "cells" ? outcome.changed : 0);
   }, 0);
@@ -27,7 +26,6 @@ export function ExportPanel({ desk }: { desk: Desk }) {
         { name: t("Rows"), before: shown.opened.rows, after: shown.size.rows },
         { name: t("Columns"), before: shown.opened.columns.length, after: shown.size.columns },
         { name: t("Cells changed"), after: changed },
-        { name: t("Steps"), after: done },
       ]
     : [];
   const ending = endingFor(options);

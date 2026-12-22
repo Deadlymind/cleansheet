@@ -20,7 +20,7 @@ export function PhonesForm({ desk, job, set }: FormProps<"phones">) {
   const [length, setLength] = useState(job.bareLength || 10);
   return (
     <>
-      <ColumnPicks legend="Phone columns" columns={desk.columns} kinds={desk.kinds} value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
+      <ColumnPicks legend="Phone columns" columns={desk.columns} kinds={desk.kinds} likely="phone" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
       <Radios
         legend="Write them"
         value={job.style}
@@ -86,11 +86,8 @@ export function DatesForm({ desk, job, set }: FormProps<"dates">) {
   const doubts = desk.effect?.doubts ?? [];
   return (
     <>
-      <ColumnPicks legend="Date columns" columns={desk.columns} kinds={desk.kinds} value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
+      <ColumnPicks legend="Date columns" columns={desk.columns} kinds={desk.kinds} likely="date" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
       <Choice<DateFormat> label="Write them" value={job.format} options={dateFormats.map((format) => ({ value: format, label: dateExample(format) }))} onChange={(format) => set({ ...job, format, language: locale() })} />
-      <Check checked={job.keepTime} onChange={(keepTime) => set({ ...job, keepTime })}>
-        Keep the time of day
-      </Check>
       <Radios
         legend="What 03/04 means"
         value={job.order}
@@ -111,6 +108,9 @@ export function DatesForm({ desk, job, set }: FormProps<"dates">) {
         </Left>
       ) : null}
       <Left title="Could not be read as a date" doubts={desk.effect?.unreadable} />
+      <Check checked={job.keepTime} onChange={(keepTime) => set({ ...job, keepTime })}>
+        Keep the time of day
+      </Check>
     </>
   );
 }
@@ -120,31 +120,30 @@ export function NumbersForm({ desk, job, set }: FormProps<"numbers">) {
   const doubts = desk.effect?.doubts ?? [];
   return (
     <>
-      <ColumnPicks legend="Number columns" columns={desk.columns} kinds={desk.kinds} value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
-      <Choice
-        label="Decimals"
-        value={job.decimal}
-        options={[
-          { value: ".", label: t("Point: 0.5") },
-          { value: ",", label: t("Comma: 0,5") },
-        ]}
-        onChange={(decimal) => set({ ...job, decimal, thousands: job.thousands === decimal ? "" : job.thousands })}
-      />
-      <Choice<NumberFormat["thousands"]>
-        label="Thousands"
-        value={job.thousands}
-        options={(Object.keys(groupNames) as NumberFormat["thousands"][]).filter((sign) => sign !== job.decimal).map((sign) => ({ value: sign, label: groupNames[sign] }))}
-        onChange={(thousands) => set({ ...job, thousands })}
-      />
-      <Choice
-        label="Digits after the decimal sign"
-        value={job.places === null ? "all" : String(job.places)}
-        options={[{ value: "all", label: t("As they are") }, ...[0, 1, 2, 3, 4].map((places) => ({ value: String(places), label: String(places) }))]}
-        onChange={(places) => set({ ...job, places: places === "all" ? null : Number(places) })}
-      />
-      <Check checked={job.units} onChange={(units) => set({ ...job, units })} note="Without them, spreadsheets can calculate with the numbers.">
-        Keep signs such as €, USD and %
-      </Check>
+      <ColumnPicks legend="Number columns" columns={desk.columns} kinds={desk.kinds} likely="number" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
+      <div className="form-pairs">
+        <Choice
+          label="Decimals"
+          value={job.decimal}
+          options={[
+            { value: ".", label: t("Point: 0.5") },
+            { value: ",", label: t("Comma: 0,5") },
+          ]}
+          onChange={(decimal) => set({ ...job, decimal, thousands: job.thousands === decimal ? "" : job.thousands })}
+        />
+        <Choice<NumberFormat["thousands"]>
+          label="Thousands"
+          value={job.thousands}
+          options={(Object.keys(groupNames) as NumberFormat["thousands"][]).filter((sign) => sign !== job.decimal).map((sign) => ({ value: sign, label: groupNames[sign] }))}
+          onChange={(thousands) => set({ ...job, thousands })}
+        />
+        <Choice
+          label="Digits after the decimal sign"
+          value={job.places === null ? "all" : String(job.places)}
+          options={[{ value: "all", label: t("As they are") }, ...[0, 1, 2, 3, 4].map((places) => ({ value: String(places), label: String(places) }))]}
+          onChange={(places) => set({ ...job, places: places === "all" ? null : Number(places) })}
+        />
+      </div>
       <Radios
         legend="What 1,234 means"
         value={job.reading}
@@ -161,6 +160,9 @@ export function NumbersForm({ desk, job, set }: FormProps<"numbers">) {
       />
       {doubts.length ? <Left title="These can be read in two ways" doubts={doubts} tone="ochre" /> : null}
       <Left title="Could not be read as a number" doubts={desk.effect?.unreadable} />
+      <Check checked={job.units} onChange={(units) => set({ ...job, units })} note="Without them, spreadsheets can calculate with the numbers.">
+        Keep signs such as €, USD and %
+      </Check>
     </>
   );
 }

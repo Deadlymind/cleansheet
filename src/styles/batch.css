@@ -63,6 +63,15 @@
   color: var(--blue-ink);
   font-weight: 650;
 }
+.batch-fold {
+  display: none;
+}
+.batch-symbols {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 9px;
+}
 .batch-steps {
   margin: 16px 0 0;
   padding: 0;
@@ -231,6 +240,38 @@ body:has(.batch-out) .k-toasts {
   }
 }
 @media (max-width: 620px) {
+  .batch-fold {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 11px 7px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 16px;
+    padding: 14px 0 0;
+    border: 0;
+    border-top: 5px double var(--blue);
+    background: none;
+    font-weight: 700;
+    text-align: start;
+  }
+  .batch-fold > span:nth-child(2) {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .batch-fold[aria-expanded="true"] .lucide-chevron-down {
+    rotate: 180deg;
+  }
+  .batch-steps {
+    margin-top: 8px;
+    border-top: 0;
+  }
+  .batch-steps:not([data-unfolded]) {
+    display: none;
+  }
+  .batch-label {
+    padding-block: 28px 14px;
+  }
   .batch-files {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 34px 20px;

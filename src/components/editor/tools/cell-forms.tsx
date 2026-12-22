@@ -111,7 +111,7 @@ export function CaseForm({ desk, job, set }: FormProps<"case">) {
       <Check checked={job.onlyFlat} onChange={(onlyFlat) => set({ ...job, onlyFlat })} note="McDonald and iPhone stay as they are.">
         Only cells written in nothing but capitals or small letters
       </Check>
-      <ColumnPicks legend="Columns" columns={desk.columns} kinds={desk.kinds} value={job.columns} onChange={(columns) => set({ ...job, columns })} />
+      <ColumnPicks legend="Columns" columns={desk.columns} kinds={desk.kinds} likely="text" value={job.columns} onChange={(columns) => set({ ...job, columns })} />
     </>
   );
 }

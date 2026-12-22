@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { KindIcon } from "@/components/profile/kinds";
 import type { ColumnKind } from "@/engine/profile";
 import type { Column, Columns } from "@/engine/table";
@@ -113,9 +113,14 @@ export function ColumnChoice({ label, columns, value, onChange }: { label: strin
   return <Choice label={label} value={value} options={columns.map(({ id, name }) => ({ value: id, label: name }))} onChange={onChange} />;
 }
 
-type PickProps = { legend: string; columns: readonly Column[]; kinds: ReadonlyMap<string, ColumnKind>; value: Columns; onChange: (columns: Columns) => void; /** Offers all of them with one tick, which also covers columns of the next file. */ all?: boolean };
-export function ColumnPicks({ legend, columns, kinds, value, onChange, all = false }: PickProps) {
+type PickProps = { legend: string; columns: readonly Column[]; kinds: ReadonlyMap<string, ColumnKind>; value: Columns; onChange: (columns: Columns) => void; /** Offers all of them with one tick, which also covers columns of the next file. */ all?: boolean; /** The kind of column the tool is made for. The others wait behind a button. */ likely?: ColumnKind };
+export function ColumnPicks({ legend, columns, kinds, value, onChange, all = false, likely }: PickProps) {
   const chosen = new Set(value === "all" ? columns.map(({ id }) => id) : value);
+  // A column that loses its tick stays in the list.
+  const [before] = useState(chosen);
+  const [whole, setWhole] = useState(!likely);
+  const near = whole ? columns : columns.filter(({ id }) => kinds.get(id) === likely || chosen.has(id) || before.has(id));
+  const shown = near.length ? near : columns;
   return (
     <fieldset className="form-set">
       <legend className="form-name">{legend}</legend>
@@ -126,7 +131,7 @@ export function ColumnPicks({ legend, columns, kinds, value, onChange, all = fal
       ) : null}
       {value === "all" && all ? null : (
         <ul className="pick-list">
-          {columns.map(({ id, name }) => (
+          {shown.map(({ id, name }) => (
             <li key={id}>
               <label className="check">
                 <input type="checkbox" checked={chosen.has(id)} onChange={(event) => onChange(columns.filter((column) => (column.id === id ? event.target.checked : chosen.has(column.id))).map((column) => column.id))} />
@@ -136,6 +141,11 @@ export function ColumnPicks({ legend, columns, kinds, value, onChange, all = fal
           ))}
         </ul>
       )}
+      {shown.length < columns.length ? (
+        <button type="button" className="text-button" onClick={() => setWhole(true)}>
+          Show all columns
+        </button>
+      ) : null}
     </fieldset>
   );
 }

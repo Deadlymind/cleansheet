@@ -106,6 +106,18 @@ test("folds a column open, before and after the wash", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+for (const [width, height] of [[1024, 768], [768, 1024], [360, 740]] as const) {
+  test(`has room at ${width} pixels`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const [name, route] of [["home", "/"], ["editor", "/editor/"], ["batch", "/batch/"]] as const) {
+      await page.goto(route);
+      await settle(page, 1200);
+      await shoot(page, `${name}-${width}`);
+      expect(await overflow(page), route).toEqual([]);
+    }
+  });
+}
+
 test("shows the way when a page does not exist", async ({ page }) => {
   for (const [theme, size] of [["light", sizes.desktop], ["dark", sizes.phone]] as const) {
     await page.setViewportSize(size);
