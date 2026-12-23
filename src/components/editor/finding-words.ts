@@ -4,6 +4,7 @@ import { countText } from "@/components/steps/words";
 import type { Finding, FindingKind } from "@/engine/findings";
 import type { Stain } from "@/machine/types";
 import { locale, plural, t } from "@/i18n";
+import { counted } from "@/lib/figures";
 import type { ToolKind } from "./tools/start-job";
 
 /** The names are English texts; `t()` or the page translates them. */
@@ -46,6 +47,8 @@ export function stainName(stain: Stain): string {
       return t("Can be read in two ways");
     case "unread":
       return t("Cannot be read");
+    case "broken":
+      return t("Breaks the rule");
   }
 }
 
@@ -57,9 +60,23 @@ export function findingPlace({ column, columns, count, unit }: Finding, nameOf: 
   return listed([...where, countText(count, unit)]);
 }
 
-/** What to think about it, for findings that no wash can decide. */
-export function findingStory({ kind }: Finding): string {
+/** Spellings that are only close to each other. They may be two things, so each of them has to be looked at. */
+export const mayDiffer = ({ kind, ticked }: Finding): boolean => kind === "similar" && !ticked;
+
+/** What to think about it: what a wash cannot decide, and what it takes away. */
+export function findingStory(finding: Finding): string {
+  const { kind, doubtful, open, sign } = finding;
   switch (kind) {
+    case "phones":
+      return open ? counted(open, "{count} number does not say its country. Look closer to name it.", "{count} numbers do not say their country. Look closer to name it.") : "";
+    case "dates":
+      return doubtful ? counted(doubtful, "{count} date can be read in more than one way. Look closer to decide.", "{count} dates can be read in more than one way. Look closer to decide.") : "";
+    case "numbers":
+      if (doubtful) return counted(doubtful, "{count} number can be read in more than one way. Look closer to decide.", "{count} numbers can be read in more than one way. Look closer to decide.");
+      return sign ? t("“{sign}” comes off, so that the numbers can be added up.", { sign }) : "";
+    case "similar":
+      if (mayDiffer(finding)) return t("They may mean the same. Only you can tell.");
+      return doubtful ? counted(doubtful, "{count} more cell is spelled almost the same. Look closer to decide.", "{count} more cells are spelled almost the same. Look closer to decide.") : "";
     case "sameKey":
       return t("Every row should have its own, but some stand in several rows.");
     case "strays":

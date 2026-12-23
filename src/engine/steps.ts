@@ -3,11 +3,13 @@
  * `run` does the work and counts it in one go: the number in the list, the marks in the grid,
  * the preview and the result all come from here and cannot disagree.
  */
-import { agreedOrder, type DateEvidence, type DateFormat, type DayOrder, readDate, dayNumber, settle, weighDate, writeDate } from "./dates";
-import { mendLetters } from "./letters";
-import { agreedDecimal, type NumberEvidence, type NumberFormat, readNumber, toNumber, weighNumber, writeNumber } from "./numbers";
+import { type Century, type DateFormat, type Day, type DayOrder, dayNumber, daysOf, habitsOf, likelyDay, moment, readDate, writeDate } from "./dates";
+import { isFiller, wordSet } from "./fillers";
+import { isGarbled, mendLetters } from "./letters";
+import { decimalIn, type NumberFormat, readNumber, toNumber, writeNumber } from "./numbers";
 import { cleanPhone, type PhoneOptions } from "./phones";
-import { merger } from "./similar";
+import { emailLike } from "./profile";
+import { merger, sureKey } from "./similar";
 import { type CaseMode, changeCase, type SpaceOptions, trimSpaces } from "./spaces";
 import { type Cells, type Column, type Columns, countValues, isBlank, placeOf, placesOf, type Table, take, uniqueNames, unseen, withCells, without } from "./table";
 
@@ -17,6 +19,8 @@ export type SortKey = { column: string; down: boolean };
 export type CellEdit = { row: number; column: string; value: string };
 /** The part of a second table that a look-up needs. */
 export type Lookup = { id: string; name: string; key: string; keys: Cells; columns: readonly { name: string; values: Cells }[] };
+/** What a check asks of every cell of a column. */
+export type CheckTest = "filled" | "unique" | "number" | "date" | "email" | "inList";
 
 type Kinds = {
   letters: { columns: Columns };
@@ -28,7 +32,7 @@ type Kinds = {
   case: { columns: Columns; mode: CaseMode; onlyFlat: boolean };
   phones: { columns: readonly string[] } & PhoneOptions;
   /** `usual` settles dates and numbers that can be read in two ways when the table gives no answer. */
-  dates: { columns: readonly string[]; order: DayOrder; usual?: "day" | "month"; format: DateFormat; language: string; keepTime: boolean };
+  dates: { columns: readonly string[]; order: DayOrder; usual?: "day" | "month"; century?: Century; format: DateFormat; language: string; keepTime: boolean };
   numbers: { columns: readonly string[]; usual?: "." | "," } & NumberFormat;
   merge: { column: string; groups: readonly { to: string; from: readonly string[] }[]; loose: boolean };
   replace: { columns: Columns; find: string; replace: string; matchCase: boolean; wholeCell: boolean; pattern: boolean };
@@ -41,7 +45,10 @@ type Kinds = {
   layout: { columns: readonly Column[]; dropped: readonly string[] };
   split: { column: string; by: string; at: SplitAt; names: readonly string[]; keep: boolean };
   join: { columns: readonly string[]; by: string; name: string; keep: boolean };
-  lookup: { column: string; table: Lookup; loose: boolean; otherwise: string };
+  /** `pairs` are values that somebody has matched with another spelling in the second table. */
+  lookup: { column: string; table: Lookup; loose: boolean; otherwise: string; pairs?: readonly { from: string; to: string }[] };
+  /** Changes nothing and counts the cells that break a rule. */
+  check: { columns: readonly string[]; test: CheckTest; values: readonly string[] };
   edit: { cells: readonly CellEdit[] };
   rows: { drop: readonly number[] };
 };
@@ -63,9 +70,9 @@ export type Outcome = {
   gone?: Uint8Array;
   /** The rows stand in another order. */
   moved?: boolean;
-  /** Cells that were left alone because they can be read in two ways. For a look-up: rows with more than one match. For a filter: rows that stay because of it. */
+  /** Cells that were left alone because they can be read in two ways. For a look-up: rows with more than one match. For a filter: rows that stay because of it. For sorting: cells whose place is not certain. */
   doubtful: number;
-  /** Cells that were left alone because they could not be read at all. For a look-up: rows without a match. */
+  /** Cells that were left alone because they could not be read at all. For a look-up: rows without a match. For a check: cells that break the rule. */
   unread: number;
   /** Columns the step wanted and the table does not have. */
   missing: readonly string[];
@@ -76,47 +83,67 @@ export type Outcome = {
   problem?: "noColumn" | "lastColumn" | "badPattern" | "nothingToFind";
 };
 
-/** Values a step left alone, with how often they occur. */
-export type Left = { doubtful: ReadonlyMap<string, number>; unread: ReadonlyMap<string, number> };
+/** Values a step left alone, with how often they occur. For dates in doubt, `days` has every day they can stand for. */
+export type Left = { doubtful: ReadonlyMap<string, number>; unread: ReadonlyMap<string, number>; days?: ReadonlyMap<string, readonly Day[]> };
 
 const outcome = (table: Table, unit: Unit, changed: number, more: Partial<Outcome> = {}): Outcome => ({ table, unit, changed, doubtful: 0, unread: 0, missing: [], ...more });
 
+/** The texts with every change made, or undefined when there is none. */
+function mapped(before: Cells, change: (value: string) => string): { cells: Cells; changed: number } | undefined {
+  let after: string[] | undefined;
+  let changed = 0;
+  for (let row = 0; row < before.length; row += 1) {
+    const value = change(before[row]);
+    if (value === before[row]) continue;
+    after ??= before.slice();
+    after[row] = value;
+    changed += 1;
+  }
+  return after && { cells: after, changed };
+}
+
 /** Runs `change` over the chosen cells and copies only the columns in which something changed. */
-function mapCells(table: Table, columns: Columns, change: (value: string) => string, headings = false): Outcome {
+function mapCells(table: Table, columns: Columns, change: (value: string) => string): Outcome {
   const { places, missing } = placesOf(table, columns);
   const next = new Map<number, Cells>();
   let changed = 0;
-  let names = table.columns;
-  if (headings) {
-    const wanted = new Set(places);
-    const written = uniqueNames(table.columns.map(({ name }, place) => (wanted.has(place) ? change(name) : name)));
-    changed = written.filter((name, place) => name !== table.columns[place].name).length;
-    if (changed) names = table.columns.map((column, place) => (written[place] === column.name ? column : { id: column.id, name: written[place] }));
-  }
   for (const place of places) {
-    const before = table.cells[place];
-    let after: string[] | undefined;
-    for (let row = 0; row < before.length; row += 1) {
-      const value = change(before[row]);
-      if (value === before[row]) continue;
-      after ??= before.slice();
-      after[row] = value;
-      changed += 1;
-    }
-    if (after) next.set(place, after);
+    const done = mapped(table.cells[place], change);
+    if (!done) continue;
+    next.set(place, done.cells);
+    changed += done.changed;
   }
-  const done = names === table.columns ? table : { ...table, columns: names };
-  return outcome(next.size ? withCells(done, next) : done, "cells", changed, { missing, problem: places.length ? undefined : "noColumn" });
+  return outcome(next.size ? withCells(table, next) : table, "cells", changed, { missing, problem: places.length ? undefined : "noColumn" });
+}
+
+/** Garbled letters are looked for in the headings too. What a column shows elsewhere settles the cells that could be sound. */
+function letters(table: Table, columns: Columns): Outcome {
+  const { places, missing } = placesOf(table, columns);
+  const next = new Map<number, Cells>();
+  const names = table.columns.map(({ name }) => name);
+  let changed = 0;
+  for (const place of places) {
+    const all = isGarbled([names[place], ...table.cells[place]]);
+    names[place] = mendLetters(names[place], all);
+    const done = mapped(table.cells[place], (value) => mendLetters(value, all));
+    if (!done) continue;
+    next.set(place, done.cells);
+    changed += done.changed;
+  }
+  const written = uniqueNames(names);
+  const renamed = written.filter((name, place) => name !== table.columns[place].name).length;
+  const done = renamed ? { ...table, columns: table.columns.map((column, place) => (written[place] === column.name ? column : { id: column.id, name: written[place] })) } : table;
+  return outcome(next.size ? withCells(done, next) : done, "cells", changed + renamed, { missing, problem: places.length ? undefined : "noColumn" });
 }
 
 /** Columns that disagree have nothing to tell. */
 const alike = (all: ReadonlySet<Learnt>): Learnt | undefined => (all.size === 1 ? [...all][0] : undefined);
 
 /** What a step makes of a cell it can read in two ways: nothing, until somebody decides. */
-const open = { doubtful: true } as const;
+type Open = { days?: readonly Day[] };
 
 /** For steps that have to understand a cell: `read` gets every different value of a column once. */
-function translate(table: Table, columns: Columns, prepare: (values: ReadonlyMap<string, number>) => (value: string) => string | typeof open | null): Outcome {
+function translate(table: Table, columns: Columns, prepare: (values: ReadonlyMap<string, number>) => (value: string) => string | Open | null): Outcome {
   const { places, missing } = placesOf(table, columns);
   const next = new Map<number, Cells>();
   const left = new Map<string, Left>();
@@ -128,7 +155,7 @@ function translate(table: Table, columns: Columns, prepare: (values: ReadonlyMap
     const counts = countValues(before);
     const read = prepare(counts);
     const known = new Map<string, string>();
-    const alone = { doubtful: new Map<string, number>(), unread: new Map<string, number>() };
+    const alone = { doubtful: new Map<string, number>(), unread: new Map<string, number>(), days: new Map<string, readonly Day[]>() };
     left.set(table.columns[place].id, alone);
     for (const [value, count] of counts) {
       if (isBlank(value)) continue;
@@ -139,6 +166,7 @@ function translate(table: Table, columns: Columns, prepare: (values: ReadonlyMap
       } else if (typeof written === "object") {
         doubtful += count;
         alone.doubtful.set(value, count);
+        if (written.days) alone.days.set(value, written.days);
       } else if (written !== value) {
         known.set(value, written);
         changed += count;
@@ -177,8 +205,9 @@ export const findBlankRows = (table: Table): Picked => pickRows(table, (row) => 
 
 const evenSpaces = (value: string): string => value.replace(unseen, "").trim().replace(/\s+/g, " ");
 
-/** Finds rows that say the same as another one. Rows with nothing in the compared columns are never doubles. */
-export function findDoubles(table: Table, { columns, ignoreCase, ignoreSpaces, keep }: Omit<JobOf<"doubles">, "kind">): Picked {
+const lower = (value: string): string => value.toLowerCase();
+/** Finds rows that say the same as another one. Rows with nothing in the compared columns are never doubles. `fold` is what ignoring capitals means. */
+export function findDoubles(table: Table, { columns, ignoreCase, ignoreSpaces, keep }: Omit<JobOf<"doubles">, "kind">, fold = lower): Picked {
   const { places } = placesOf(table, columns);
   const size = table.rows.length;
   const gone = new Uint8Array(size);
@@ -195,7 +224,7 @@ export function findDoubles(table: Table, { columns, ignoreCase, ignoreSpaces, k
       let code = codes.get(value);
       if (code === undefined) {
         const spaced = ignoreSpaces ? evenSpaces(value) : value;
-        const same = isBlank(value) ? "" : ignoreCase ? spaced.toLowerCase() : spaced;
+        const same = isBlank(value) ? "" : ignoreCase ? fold(spaced) : spaced;
         code = even.get(same) ?? even.size;
         even.set(same, code);
         codes.set(value, code);
@@ -265,48 +294,69 @@ function replace(table: Table, job: JobOf<"replace">): Outcome {
   return mapCells(table, job.columns, (value) => value.replace(search, text));
 }
 
-/** Which comes first in a column, day or month: what all its clear dates agree on. */
-function orderIn(counts: ReadonlyMap<string, number>): "day" | "month" | null {
-  const evidence: DateEvidence = { dayFirst: 0, monthFirst: 0 };
-  for (const [value, count] of counts) weighDate(value, count, evidence);
-  return agreedOrder(evidence);
-}
-
 type Tester = { passes: (value: string) => boolean; /** The cells nobody can be sure about. */ left?: Left };
 
-/** Compares the dates of a column with one day. Only a date whose two readings lie on different sides of it is in doubt. */
-function dayTester({ test, value: day }: Pick<JobOf<"filter">, "test" | "value">, cells: Cells): Tester | null {
-  const limit = readDate(day);
-  if (!limit?.sure) return null;
-  const from = dayNumber(limit);
-  const counts = countValues(cells);
-  const agreed = orderIn(counts);
+/** Compares the values of a column with a limit. `ask` gives one answer for each way to read a value: only one that lies on both sides is in doubt. */
+function scaleTester(counts: ReadonlyMap<string, number>, ask: (value: string) => readonly boolean[] | null): Required<Tester> {
   const good = new Set<string>();
   const left = { doubtful: new Map<string, number>(), unread: new Map<string, number>() };
   for (const [value, count] of counts) {
     if (isBlank(value)) continue;
-    const read = readDate(value, true);
-    if (!read) {
-      left.unread.set(value, count);
-      continue;
-    }
-    const orders: readonly ("day" | "month")[] = agreed ? [agreed] : ["day", "month"];
-    const passes = orders.map((order) => dayNumber(settle(read, order)) >= from === (test === "notBefore"));
-    if (passes.every(Boolean)) good.add(value);
-    else if (passes.some(Boolean)) left.doubtful.set(value, count);
+    const answers = ask(value);
+    if (!answers) left.unread.set(value, count);
+    else if (answers.every(Boolean)) good.add(value);
+    else if (answers.some(Boolean)) left.doubtful.set(value, count);
   }
   return { passes: (value) => good.has(value), left };
 }
 
+function dayTester({ test, value: day }: Pick<JobOf<"filter">, "test" | "value">, cells: Cells): Tester | null {
+  const limit = readDate(day);
+  if (!limit?.sure || limit.short) return null;
+  const from = dayNumber(limit);
+  const counts = countValues(cells);
+  const habits = habitsOf(counts.keys());
+  const ways = new Map<string, readonly Day[]>();
+  const { passes, left } = scaleTester(counts, (value) => {
+    const read = readDate(value, true);
+    const days = read && daysOf(read, habits, { order: "auto" });
+    if (days && days.length > 1) ways.set(value, days);
+    return days && days.map((day) => dayNumber(day) >= from === (test === "notBefore"));
+  });
+  return { passes, left: { ...left, days: ways } };
+}
+
+/** The limit is read the way the column writes its numbers: beside 12,5 a limit of 1.000 is a thousand. */
+function numberTester({ test, value: limit }: Pick<JobOf<"filter">, "test" | "value">, cells: Cells): Tester | null {
+  if (!readNumber(limit)) return null;
+  const counts = countValues(cells);
+  const agreed = decimalIn(counts);
+  return scaleTester(counts, (value) =>
+    readNumber(value) &&
+    (agreed ? [agreed] : ([".", ","] as const)).map((decimal) => {
+      const difference = (toNumber(value, decimal) ?? Number.NaN) - (toNumber(limit, decimal) ?? Number.NaN);
+      return test === "greaterThan" ? difference > 0 : difference < 0;
+    }),
+  );
+}
+
 /** Tells for each cell of a column whether it passes. Null when there is nothing to compare with. */
 function tester(job: JobOf<"filter">, cells: Cells): Tester | null {
-  return job.test === "notBefore" || job.test === "before" ? dayTester(job, cells) : { passes: textTester(job, job.test) };
+  switch (job.test) {
+    case "notBefore":
+    case "before":
+      return dayTester(job, cells);
+    case "greaterThan":
+    case "lessThan":
+      return numberTester(job, cells);
+    default:
+      return { passes: textTester(job, job.test) };
+  }
 }
-function textTester(job: JobOf<"filter">, test: Exclude<FilterTest, "notBefore" | "before">): (value: string) => boolean {
+function textTester(job: JobOf<"filter">, test: Exclude<FilterTest, "notBefore" | "before" | "greaterThan" | "lessThan">): (value: string) => boolean {
   const even = (value: string) => (job.matchCase ? value : value.toLowerCase());
   const target = even(job.value);
   const bare = target.trim();
-  const limit = toNumber(job.value);
   const list = new Set(job.values);
   switch (test) {
     case "inList":
@@ -327,47 +377,65 @@ function textTester(job: JobOf<"filter">, test: Exclude<FilterTest, "notBefore" 
       return isBlank;
     case "isNotEmpty":
       return (value) => !isBlank(value);
-    case "greaterThan":
-    case "lessThan": {
-      const sign = test === "greaterThan" ? 1 : -1;
-      return (value) => {
-        const number = toNumber(value);
-        return number !== null && limit !== null && (number - limit) * sign > 0;
-      };
-    }
   }
 }
 
 /** Compares texts the way people sort them: item 2 before item 10, capitals and accents aside. */
 const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
-/** What to sort a column by: dates by day when it holds dates, otherwise numbers first, then texts. */
-function sorter(cells: Cells): (value: string) => number | string {
+/**
+ * What to sort a column by: days when it holds dates, otherwise numbers first, then texts. A date or a number that
+ * can be read in two ways needs a place too. It gets the usual one and is named, so that somebody can look.
+ */
+function sortKeys(cells: Cells): { keys: (number | string | null)[]; doubtful: ReadonlyMap<string, number>; days: ReadonlyMap<string, readonly Day[]> } {
   let dates = 0;
+  let numbers = 0;
   let filled = 0;
   const step = Math.max(1, Math.floor(cells.length / 400));
   for (let row = 0; row < cells.length; row += step) {
     if (isBlank(cells[row])) continue;
     filled += 1;
     if (readDate(cells[row])) dates += 1;
+    else if (readNumber(cells[row])) numbers += 1;
   }
+  const counts = countValues(cells);
+  const places = new Map<string, number | string | null>();
+  const doubtful = new Map<string, number>();
+  const ways = new Map<string, readonly Day[]>();
   if (filled && dates / filled >= 0.8) {
-    const order = orderIn(countValues(cells)) ?? "day";
-    return (value) => {
-      const read = readDate(value, true);
-      return read ? dayNumber(settle(read, order)) + (read.time ? Number(read.time.replace(/\D/g, "").padEnd(6, "0")) / 1e6 : 0) : value;
-    };
+    const habits = habitsOf(counts.keys());
+    for (const [value, count] of counts) {
+      const read = isBlank(value) ? null : readDate(value, true);
+      places.set(value, isBlank(value) ? null : read ? moment(likelyDay(read, habits)) : value);
+      const days = read ? daysOf(read, habits, { order: "auto" }) : [];
+      if (days.length > 1) {
+        doubtful.set(value, count);
+        ways.set(value, days);
+      }
+    }
+  } else {
+    const agreed = decimalIn(counts);
+    for (const [value, count] of counts) {
+      places.set(value, isBlank(value) ? null : (toNumber(value, agreed ?? ".") ?? value));
+      // Between names a lone 1.234 is nobody's sum.
+      if (!agreed && numbers >= filled / 2 && readNumber(value)?.either) doubtful.set(value, count);
+    }
   }
-  return (value) => toNumber(value) ?? value;
+  return { keys: cells.map((value) => places.get(value) ?? null), doubtful, days: ways };
 }
+
+const none: ReadonlyMap<string, number> = new Map();
+const sumOf = (counts: ReadonlyMap<string, number>): number => [...counts.values()].reduce((sum, count) => sum + count, 0);
 
 function sort(table: Table, { by }: JobOf<"sort">): Outcome {
   const missing = by.map(({ column }) => column).filter((id) => placeOf(table, id) < 0);
+  const left = new Map<string, Left>();
   const keys = by.flatMap(({ column, down }) => {
     const cells = table.cells[placeOf(table, column)];
     if (!cells) return [];
-    const read = sorter(cells);
-    return [{ sign: down ? -1 : 1, values: cells.map((value) => (isBlank(value) ? null : read(value))) }];
+    const { keys: values, doubtful, days } = sortKeys(cells);
+    if (doubtful.size) left.set(column, { doubtful, unread: none, days });
+    return [{ sign: down ? -1 : 1, values }];
   });
   if (!keys.length) return outcome(table, "rows", 0, { missing, problem: "noColumn" });
   const order = table.rows.map((_, row) => row);
@@ -384,7 +452,8 @@ function sort(table: Table, { by }: JobOf<"sort">): Outcome {
     return a - b;
   });
   const changed = order.reduce((sum, row, index) => sum + (row === index ? 0 : 1), 0);
-  return changed ? outcome(take(table, order), "rows", changed, { moved: true, missing }) : outcome(table, "rows", 0, { missing });
+  const more = { missing, left, doubtful: [...left.values()].reduce((sum, { doubtful }) => sum + sumOf(doubtful), 0) };
+  return changed ? outcome(take(table, order), "rows", changed, { moved: true, ...more }) : outcome(table, "rows", 0, more);
 }
 
 function layout(table: Table, { columns, dropped }: JobOf<"layout">): Outcome {
@@ -444,7 +513,8 @@ function join(table: Table, job: Step & JobOf<"join">): Outcome {
   return { ...insert(table, job.keep ? [] : found, at, [{ id: `${job.id}.0`, name: job.name, cells }]), missing };
 }
 
-const evenKey = (value: string): string => evenSpaces(value).toLowerCase();
+/** What a look-up compares when capitals and spaces do not count. */
+export const evenKey = (value: string): string => evenSpaces(value).toLowerCase();
 
 function lookup(table: Table, job: Step & JobOf<"lookup">): Outcome {
   const place = placeOf(table, job.column);
@@ -459,7 +529,8 @@ function lookup(table: Table, job: Step & JobOf<"lookup">): Outcome {
     if (first === undefined) at.set(key, row);
     else repeated.add(first);
   });
-  const rows = table.cells[place].map((value) => at.get(even(value)));
+  const pairs = new Map((job.pairs ?? []).map(({ from, to }) => [even(from), even(to)]));
+  const rows = table.cells[place].map((value) => at.get(even(value)) ?? at.get(pairs.get(even(value)) ?? ""));
   let unread = 0;
   let doubtful = 0;
   for (const row of rows) {
@@ -468,6 +539,40 @@ function lookup(table: Table, job: Step & JobOf<"lookup">): Outcome {
   }
   const fresh = job.table.columns.map(({ name, values }, index) => ({ id: `${job.id}.${index}`, name, cells: rows.map((row) => (row === undefined ? job.otherwise : (values[row] ?? ""))) }));
   return { ...insert(table, [], place + 1, fresh), unread, doubtful };
+}
+
+/** Tells which of these values break a rule. An empty cell only breaks the one that asks for a value. */
+function breaks(test: CheckTest, values: readonly string[], counts: ReadonlyMap<string, number>): (value: string) => boolean {
+  switch (test) {
+    case "filled":
+      return isBlank;
+    case "number":
+      return (value) => !isBlank(value) && !readNumber(value);
+    case "date":
+      return (value) => !isBlank(value) && !readDate(value);
+    case "email":
+      return (value) => !isBlank(value) && !emailLike.test(value.trim());
+    case "inList": {
+      const list = new Set(values.map((value) => value.trim()));
+      return (value) => !isBlank(value) && !list.has(value.trim());
+    }
+    case "unique": {
+      const seen = new Map<string, number>();
+      for (const [value, count] of counts) if (!isBlank(value)) seen.set(sureKey(value), (seen.get(sureKey(value)) ?? 0) + count);
+      return (value) => !isBlank(value) && (seen.get(sureKey(value)) ?? 0) > 1;
+    }
+  }
+}
+
+function check(table: Table, { columns, test, values }: JobOf<"check">): Outcome {
+  const { places, missing } = placesOf(table, columns);
+  const left = new Map<string, Left>();
+  for (const place of places) {
+    const counts = countValues(table.cells[place]);
+    const isBad = breaks(test, values, counts);
+    left.set(table.columns[place].id, { doubtful: none, unread: new Map([...counts].filter(([value]) => isBad(value))) });
+  }
+  return outcome(table, "cells", 0, { missing, left, unread: [...left.values()].reduce((sum, { unread }) => sum + sumOf(unread), 0), problem: places.length ? undefined : "noColumn" });
 }
 
 /** Puts new columns at a place and takes out others. */
@@ -523,12 +628,12 @@ function fill(table: Table, { columns, from, text }: JobOf<"fill">): Outcome {
 export function run(table: Table, step: Step): Outcome {
   switch (step.kind) {
     case "letters":
-      return mapCells(table, step.columns, mendLetters, true);
+      return letters(table, step.columns);
     case "spaces":
       return mapCells(table, step.columns, (value) => trimSpaces(value, step));
     case "fillers": {
-      const words = new Set(step.words.map((word) => word.trim().toLowerCase()).filter(Boolean));
-      return mapCells(table, step.columns, (value) => (value.length < 40 && words.has(value.trim().toLowerCase()) ? "" : value));
+      const words = wordSet(step.words);
+      return mapCells(table, step.columns, (value) => (isFiller(value, words) ? "" : value));
     }
     case "blankRows":
       return drop(table, findBlankRows(table));
@@ -544,19 +649,20 @@ export function run(table: Table, step: Step): Outcome {
       return places.length ? drop(table, findDoubles(table, step), { missing }) : outcome(table, "rows", 0, { missing, problem: "noColumn" });
     }
     case "case":
-      return mapCells(table, step.columns, (value) => changeCase(value, step.mode, step.onlyFlat));
+      // "null" is no name to write with a capital.
+      return mapCells(table, step.columns, (value) => (isFiller(value) ? value : changeCase(value, step.mode, step.onlyFlat)));
     case "phones":
       return translate(table, step.columns, () => (value) => cleanPhone(value, step));
     case "dates": {
       const learnt = new Set<Learnt>();
       const done = translate(table, step.columns, (values) => {
-        const agreed = orderIn(values);
-        if (agreed) learnt.add(agreed);
-        const order = step.order === "auto" ? (agreed ?? step.usual) : step.order;
+        const habits = habitsOf(values.keys());
+        if (habits.order) learnt.add(habits.order);
         return (value) => {
           const read = readDate(value, true);
           if (!read) return null;
-          return read.sure || order ? writeDate(settle(read, order ?? "day"), step.format, step.language, step.keepTime) : open;
+          const days = daysOf(read, habits, step);
+          return days.length === 1 ? writeDate(days[0], step.format, step.language, step.keepTime) : { days };
         };
       });
       return { ...done, learnt: alike(learnt) };
@@ -564,13 +670,11 @@ export function run(table: Table, step: Step): Outcome {
     case "numbers": {
       const learnt = new Set<Learnt>();
       const done = translate(table, step.columns, (values) => {
-        const evidence: NumberEvidence = { dot: 0, comma: 0 };
-        for (const [value, count] of values) weighNumber(value, count, evidence);
-        const agreed = agreedDecimal(evidence);
+        const agreed = decimalIn(values);
         if (agreed) learnt.add(agreed);
         return (value) => {
           const read = readNumber(value);
-          return read ? (writeNumber(read, step, agreed ?? step.usual ?? null) ?? open) : null;
+          return read ? (writeNumber(read, step, agreed ?? step.usual ?? null) ?? {}) : null;
         };
       });
       return { ...done, learnt: alike(learnt) };
@@ -588,10 +692,9 @@ export function run(table: Table, step: Step): Outcome {
       const test = tester(step, cells);
       if (!test) return outcome(table, "rows", 0, { problem: "nothingToFind" });
       const { passes, left } = test;
-      // A row whose date can be read in two ways stays, whatever the filter does with the others.
+      // A row whose date or number can be read in two ways stays, whatever the filter does with the others.
       const picked = pickRows(table, (row) => !left?.doubtful.has(cells[row]) && passes(cells[row]) !== step.keep);
-      const sum = (counts: ReadonlyMap<string, number> | undefined) => [...(counts?.values() ?? [])].reduce((all, count) => all + count, 0);
-      return drop(table, picked, left && { doubtful: sum(left.doubtful), unread: sum(left.unread), left: new Map([[step.column, left]]) });
+      return drop(table, picked, left && { doubtful: sumOf(left.doubtful), unread: sumOf(left.unread), left: new Map([[step.column, left]]) });
     }
     case "sort":
       return sort(table, step);
@@ -628,6 +731,8 @@ export function run(table: Table, step: Step): Outcome {
       return join(table, step);
     case "lookup":
       return lookup(table, step);
+    case "check":
+      return check(table, step);
     case "edit":
       return edit(table, step);
     case "rows": {

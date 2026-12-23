@@ -1,7 +1,7 @@
 /** Puts steps into words: what each kind is called, what it is about, and what it did. */
 import type { SymbolName } from "@/components/symbols";
-import { type DateFormat, readDate, settle, writeDate } from "@/engine/dates";
-import type { FilterTest, Job, JobOf, StepKind, Unit } from "@/engine/steps";
+import { type DateFormat, type Day, readDate, writeDate } from "@/engine/dates";
+import type { CheckTest, FilterTest, Job, JobOf, StepKind, Unit } from "@/engine/steps";
 import type { CaseMode } from "@/engine/spaces";
 import type { Columns } from "@/engine/table";
 import { locale, plural, t } from "@/i18n";
@@ -32,6 +32,7 @@ export const stepLooks: Record<StepKind, Look> = {
   split: { name: "Split a column", symbol: "split" },
   join: { name: "Join columns", symbol: "join" },
   lookup: { name: "Look up columns", symbol: "lookup" },
+  check: { name: "Check cells", symbol: "check" },
   edit: { name: "Edit by hand", symbol: "hand" },
   rows: { name: "Delete rows", symbol: "rows" },
 };
@@ -53,6 +54,16 @@ export const testNames: Record<FilterTest, string> = {
   before: "is before (date)",
 };
 
+/** The rules that a check knows. */
+export const ruleNames: Record<CheckTest, string> = {
+  filled: "No empty cells",
+  unique: "No value twice",
+  number: "Only numbers",
+  date: "Only dates",
+  email: "Only email addresses",
+  inList: "Only these values",
+};
+
 const listed = (names: readonly string[]): string => new Intl.ListFormat(locale(), { type: "unit", style: "short" }).format(names);
 const quoted = (text: string): string => `“${text}”`;
 /** A separator as a word. A comma alone is easy to overlook. */
@@ -63,6 +74,11 @@ export function signName(sign: string): string {
 
 /** One day in every format, so that people see what they choose. */
 export const dateExample = (format: DateFormat): string => writeDate({ year: 2026, month: 12, day: 31, time: "" }, format, locale(), false);
+/** A day with its month in words, which nobody can read in two ways. */
+export const longDay = (day: Day): string => writeDate(day, "long", locale(), false);
+
+/** A worksheet, and whether Excel hides it. */
+export const sheetText = (name: string, hidden: readonly string[] = []): string => (hidden.includes(name) ? t("{name} (hidden)", { name }) : name);
 
 export type NameOf = (id: string) => string;
 export function columnsText(columns: Columns, nameOf: NameOf): string {
@@ -74,7 +90,7 @@ export function columnsText(columns: Columns, nameOf: NameOf): string {
 function conditionText({ test, value, values }: JobOf<"filter">, column: string): string {
   if (test === "inList") return t("{column} is one of {values}", { column, values: `${listed(values.slice(0, 3).map((entry) => (entry ? quoted(entry) : t("(empty)"))))}${values.length > 3 ? "…" : ""}` });
   const day = test === "notBefore" || test === "before" ? readDate(value) : null;
-  if (day) return t(test === "before" ? "{column} is before {day}" : "{column} is on or after {day}", { column, day: writeDate(settle(day, "day"), "long", locale(), false) });
+  if (day?.sure) return t(test === "before" ? "{column} is before {day}" : "{column} is on or after {day}", { column, day: longDay(day) });
   // The words in brackets help to choose a condition. Here the value speaks for itself.
   const words = `${column} ${t(testNames[test]).replace(/\s*[(（][^)）]*[)）]$/, "")}`;
   return test === "isEmpty" || test === "isNotEmpty" ? words : `${words} ${quoted(value)}`;
@@ -98,7 +114,7 @@ export function describe(job: Job, nameOf: NameOf): string {
     case "case":
       return `${columnsText(job.columns, nameOf)}: ${t(caseNames[job.mode])}`;
     case "phones":
-      return `${columnsText(job.columns, nameOf)}: ${job.style === "world" ? "+12125550119" : "2125550119"}`;
+      return `${columnsText(job.columns, nameOf)}: ${job.style === "world" ? "+12125550119" : job.style === "digits" ? "2125550119" : (job.pattern ?? "")}`;
     case "dates":
       return `${columnsText(job.columns, nameOf)}: ${dateExample(job.format)}`;
     case "numbers":
@@ -127,6 +143,8 @@ export function describe(job: Job, nameOf: NameOf): string {
       return `${listed(job.columns.map(nameOf))}: ${job.name}`;
     case "lookup":
       return `${listed(job.table.columns.map(({ name }) => name))} (${job.table.name})`;
+    case "check":
+      return `${columnsText(job.columns, nameOf)}: ${job.test === "inList" ? `${listed(job.values.filter((value) => value.trim()).slice(0, 3).map(quoted))}${job.values.length > 3 ? "…" : ""}` : t(ruleNames[job.test])}`;
     case "edit": {
       const [first, more] = job.cells;
       if (first && !more) return `${nameOf(first.column)}: ${first.value.trim() ? first.value : t("(empty)")}`;
@@ -136,6 +154,9 @@ export function describe(job: Job, nameOf: NameOf): string {
       return job.drop.length === 1 ? t("Row {number}", { number: job.drop[0] + 1 }) : t("Rows {numbers}", { numbers: `${listed(job.drop.slice(0, 4).map((id) => amount(id + 1)))}${job.drop.length > 4 ? "…" : ""}` });
   }
 }
+
+/** What came out of a check. */
+export const ruleText = (count: number): string => (count ? counted(count, "{count} cell breaks this rule", "{count} cells break this rule") : t("Every cell keeps this rule"));
 
 export function countText(count: number, unit: Unit): string {
   if (unit === "rows") return counted(count, "{count} row", "{count} rows");

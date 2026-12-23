@@ -1,7 +1,7 @@
 "use client";
 import { ChevronDown, ClipboardPaste, Download, FileClock, FolderOpen, Redo2, RotateCcw, ScanText, Search, Table2, Undo2, X } from "lucide-react";
 import { type RefObject, useId, useRef, useState } from "react";
-import { stepLooks } from "@/components/steps/words";
+import { sheetText, stepLooks } from "@/components/steps/words";
 import { CareSymbol, type SymbolName } from "@/components/symbols";
 import { sampleNames, type SampleId } from "@/engine/sample";
 import { t } from "@/i18n";
@@ -16,7 +16,7 @@ type Tool = ToolKind | "blankRows" | "blankColumns";
 export const toolGroups: readonly { name: string; symbol: SymbolName; tools: readonly Tool[] }[] = [
   { name: "Rows", symbol: "doubles", tools: ["doubles", "blankRows", "filter", "sort"] },
   { name: "Columns", symbol: "columns", tools: ["layout", "blankColumns", "split", "join", "lookup"] },
-  { name: "Cells", symbol: "spaces", tools: ["spaces", "merge", "replace", "case", "fill", "fillers", "letters"] },
+  { name: "Cells", symbol: "spaces", tools: ["spaces", "merge", "replace", "case", "fill", "fillers", "letters", "check"] },
   { name: "Formats", symbol: "dates", tools: ["phones", "dates", "numbers"] },
 ];
 const sampleTitles: Record<SampleId, string> = { socks: "Sample: members of a sock society", contacts: "Sample: messy contacts", orders: "Sample: a workbook with orders" };
@@ -59,7 +59,7 @@ export function DeskBar({ desk, field }: { desk: Desk; field: RefObject<HTMLInpu
         <select className="field bar-sheets" aria-label="Worksheet" value={file.work.sheet} onChange={(event) => desk.openSheet(event.target.value)} data-user-content="">
           {opened.sheets.map((sheet) => (
             <option key={sheet} value={sheet}>
-              {sheet}
+              {sheetText(sheet, opened.hidden)}
             </option>
           ))}
         </select>

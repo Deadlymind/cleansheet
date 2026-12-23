@@ -1,12 +1,13 @@
 "use client";
 /** Options of the tools that work on the text of single cells. */
 import { type FormProps } from "./form-props";
-import { caseNames } from "@/components/steps/words";
+import { caseNames, ruleNames } from "@/components/steps/words";
 import { Spaced } from "@/components/marks";
 import { type CaseMode } from "@/engine/spaces";
-import { finder } from "@/engine/steps";
+import { type CheckTest, finder } from "@/engine/steps";
 import { t } from "@/i18n";
 import { Check, ColumnPicks, Radios, TextLine } from "./fields";
+import { Left } from "./left-alone";
 
 export function LettersForm({ desk, job, set }: FormProps<"letters">) {
   return (
@@ -26,8 +27,10 @@ export function LettersForm({ desk, job, set }: FormProps<"letters">) {
 export function SpacesForm({ desk, job, set }: FormProps<"spaces">) {
   return (
     <>
-      <p className="form-story">Leading and trailing spaces are always removed.</p>
       <div className="form-set">
+        <Check checked={job.ends !== false} onChange={(ends) => set({ ...job, ends })}>
+          Remove spaces at the start and at the end
+        </Check>
         <Check checked={job.repeated} onChange={(repeated) => set({ ...job, repeated })}>
           Collapse repeated spaces
         </Check>
@@ -50,7 +53,7 @@ export function FillersForm({ desk, job, set }: FormProps<"fillers">) {
       <label className="form-line">
         <span className="form-name">Words that mean nothing</span>
         <textarea className="field" rows={7} spellCheck={false} value={job.words.join("\n")} onChange={(event) => set({ ...job, words: event.target.value ? event.target.value.split("\n") : [] })} />
-        <small>One in each line. Capitals make no difference.</small>
+        <small>One in each line. Capitals make no difference, but Null, Nan and Nil stay: people have these names.</small>
       </label>
       <ColumnPicks legend="Columns" columns={desk.columns} kinds={desk.kinds} value={job.columns} onChange={(columns) => set({ ...job, columns })} all />
     </>
@@ -112,6 +115,24 @@ export function CaseForm({ desk, job, set }: FormProps<"case">) {
         Only cells written in nothing but capitals or small letters
       </Check>
       <ColumnPicks legend="Columns" columns={desk.columns} kinds={desk.kinds} likely="text" value={job.columns} onChange={(columns) => set({ ...job, columns })} />
+    </>
+  );
+}
+
+export function CheckForm({ desk, job, set }: FormProps<"check">) {
+  return (
+    <>
+      <p className="form-story">Changes nothing. It counts the cells that break a rule, in this table and in every file you run these steps on.</p>
+      <Radios legend="Rule" value={job.test} onChange={(test) => set({ ...job, test })} options={(Object.keys(ruleNames) as CheckTest[]).map((test) => ({ value: test, label: t(ruleNames[test]), ...(test === "unique" && { note: t("Capitals and spaces make no difference.") }) }))} />
+      {job.test === "inList" ? (
+        <label className="form-line">
+          <span className="form-name">Allowed values</span>
+          <textarea className="field" rows={6} spellCheck={false} value={job.values.join("\n")} onChange={(event) => set({ ...job, values: event.target.value ? event.target.value.split("\n") : [] })} />
+          <small>One in each line. Empty cells are allowed too.</small>
+        </label>
+      ) : null}
+      <ColumnPicks legend="Columns" columns={desk.columns} kinds={desk.kinds} value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
+      <Left desk={desk} kind="unreadable" title="These break the rule" />
     </>
   );
 }

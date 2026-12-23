@@ -10,8 +10,8 @@ import { stageKey, useAnswer } from "../use-answer";
 import { Shown } from "./cell-forms";
 import { Check, Choice, ColumnChoice, ColumnPicks, Radios, TextLine } from "./fields";
 import type { FormProps } from "./form-props";
-import { Left, twoDays } from "./left-alone";
-import { byDay, withoutValue } from "./start-job";
+import { everyDay, Left } from "./left-alone";
+import { byDay, byNumber, withoutValue } from "./start-job";
 
 export function DoublesForm({ desk, job, set }: FormProps<"doubles">) {
   return (
@@ -39,9 +39,9 @@ export function DoublesForm({ desk, job, set }: FormProps<"doubles">) {
   );
 }
 
-const byNumber: readonly FilterTest[] = ["greaterThan", "lessThan"];
 export function FilterForm({ desk, job, set }: FormProps<"filter">) {
   const days = byDay.includes(job.test);
+  const numbers = byNumber.includes(job.test);
   /** A number stays when a text is compared, but a day is written in its own way. */
   const change = (test: FilterTest) => set({ ...job, test, value: byDay.includes(test) === days ? job.value : "" });
   return (
@@ -53,17 +53,13 @@ export function FilterForm({ desk, job, set }: FormProps<"filter">) {
       {job.test === "inList" ? (
         <ValueTicks key={job.column} desk={desk} job={job} set={set} />
       ) : withoutValue.includes(job.test) ? null : (
-        <TextLine label={days ? "Date" : "Value to compare"} value={job.value} onChange={(value) => set({ ...job, value })} inputMode={byNumber.includes(job.test) ? "decimal" : undefined} day={days} />
+        <TextLine label={days ? "Date" : "Value to compare"} value={job.value} onChange={(value) => set({ ...job, value })} inputMode={numbers ? "decimal" : undefined} day={days} />
       )}
-      {days ? (
-        <>
-          <Left title="These can be read in two ways, so their rows stay" doubts={desk.effect?.doubts} tone="ochre">
-            {twoDays}
-          </Left>
-          <Left title="Could not be read as a date" doubts={desk.effect?.unreadable} />
-        </>
-      ) : null}
-      {job.test === "inList" || days || withoutValue.includes(job.test) || byNumber.includes(job.test) ? null : (
+      <Left desk={desk} kind="doubts" title="These can be read in more than one way, so their rows stay">
+        {days ? everyDay : undefined}
+      </Left>
+      <Left desk={desk} kind="unreadable" title={days ? "Could not be read as a date, so they do not match" : "Could not be read as a number, so they do not match"} />
+      {job.test === "inList" || days || withoutValue.includes(job.test) || numbers ? null : (
         <Check checked={job.matchCase} onChange={(matchCase) => set({ ...job, matchCase })}>
           Match case
         </Check>
@@ -163,6 +159,9 @@ export function SortForm({ desk, job, set }: FormProps<"sort">) {
           Sort by another column as well
         </button>
       ) : null}
+      <Left desk={desk} kind="doubts" title="These can be read in more than one way, so check where they stand">
+        {(doubt) => (doubt.days ? everyDay(doubt) : "")}
+      </Left>
       <p className="side-note">Numbers sort by value, dates by day, and text naturally: item 2 before item 10. Empty cells go last.</p>
     </>
   );

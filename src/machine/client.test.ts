@@ -31,7 +31,7 @@ describe("the way to the machine", () => {
     FakeWorker.hangs = ({ call, in: input }) => call === "show" && (input as Ask).search === "slow";
     const slow = client.call("show", { ...ask, search: "slow" }, 40).catch(() => "given up");
     const next = client.call("open", { slot: "main", ...file("Town\nYork\n") });
-    expect(await Promise.all([slow, next])).toEqual(["given up", { sheets: [""], sheet: "" }]);
+    expect(await Promise.all([slow, next])).toEqual(["given up", { sheets: [""], hidden: [], sheet: "" }]);
     expect(await client.call("show", ask)).toMatchObject({ columns: [{ name: "Town" }] });
   });
   it("does not blame a question that only waits for its turn", async () => {
@@ -43,7 +43,7 @@ describe("the way to the machine", () => {
     };
     const opened = client.call("open", { slot: "main", ...file(""), file: late });
     const shown = client.call("show", ask, 60);
-    expect(await opened).toEqual({ sheets: [""], sheet: "" });
+    expect(await opened).toEqual({ sheets: [""], hidden: [], sheet: "" });
     expect(await shown).toMatchObject({ rows: 1 });
     expect(FakeWorker.made).toHaveLength(1);
   });

@@ -17,14 +17,20 @@ export const isTouched = (work: Work): boolean => Object.values(work.sheets).som
 /** Names a step. The name also marks the columns the step makes, so it has to be new. */
 export const newId = (): string => crypto.randomUUID().slice(0, 8);
 
+const isCheck = ({ kind }: Step): boolean => kind === "check";
+/** Checks are about the finished table, so they stay behind all steps that change it. */
+export const checksLast = (steps: readonly Step[]): readonly Step[] => [...steps.filter((step) => !isCheck(step)), ...steps.filter(isCheck)];
+/** The last step that changes something, or undefined. */
+export const lastDone = (steps: readonly Step[]): Step | undefined => steps.filter((step) => !isCheck(step)).at(-1);
+
 /**
  * Adds a step at the end. Small changes by hand that follow each other become one step:
  * twenty corrected cells are one line in the list, not twenty.
  */
 export function addStep(steps: readonly Step[], step: Step): readonly Step[] {
-  const last = steps[steps.length - 1];
+  const last = isCheck(step) ? undefined : lastDone(steps);
   const joined = last && !last.off ? join(last, step) : null;
-  return joined ? [...steps.slice(0, -1), joined] : [...steps, step];
+  return joined ? replaceStep(steps, joined) : checksLast([...steps, step]);
 }
 function join(last: Step, step: Step): Step | null {
   if (last.kind === "edit" && step.kind === "edit") {
@@ -48,21 +54,25 @@ export const switchStep = (steps: readonly Step[], id: string): readonly Step[] 
   });
 
 type Names = ReadonlyMap<string, string>;
-/** What the columns are called before each step, and at the end. A step may talk of columns that are gone by now. */
-export function namesAlong(opened: readonly Column[], steps: readonly Step[]): Names[] {
+/**
+ * What the columns are called before each step, and at the end. A step may talk of columns that are gone by now.
+ * `shown` are the columns that came out: whether a heading was garbled sometimes only shows in the cells below it.
+ */
+export function namesAlong(opened: readonly Column[], steps: readonly Step[], shown: readonly Column[] = []): Names[] {
   let names: Names = new Map(opened.map(({ id, name }) => [id, name]));
+  const last: Names = new Map(shown.map(({ id, name }) => [id, name]));
   const all = [names];
   for (const step of steps) {
-    const changes = step.off ? [] : namesFrom(step, names);
+    const changes = step.off ? [] : namesFrom(step, names, last);
     if (changes.length) names = new Map([...names, ...changes]);
     all.push(names);
   }
   return all;
 }
-function namesFrom(step: Step, names: Names): (readonly [string, string])[] {
+function namesFrom(step: Step, names: Names, last: Names): (readonly [string, string])[] {
   switch (step.kind) {
     case "letters":
-      return [...names].filter(([id]) => step.columns === "all" || step.columns.includes(id)).map(([id, name]) => [id, mendLetters(name)]);
+      return [...names].filter(([id]) => step.columns === "all" || step.columns.includes(id)).map(([id, name]) => [id, mendLetters(name, last.get(id) === mendLetters(name, true))]);
     case "rename":
       return step.name.trim() ? [[step.column, step.name.trim()]] : [];
     case "layout":

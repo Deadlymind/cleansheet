@@ -3,7 +3,7 @@
  * It can be kept on the device or passed on as a small file.
  */
 import { dateFormats } from "./dates";
-import { keyOf } from "./similar";
+import { headingKey, sureKey } from "./similar";
 import { isByHand, type Job, type Learnt, type Lookup, type Step, type StepKind } from "./steps";
 import type { Column, Columns, Table } from "./table";
 
@@ -63,6 +63,7 @@ export function withColumns(step: Step, idOf: (id: string) => string): Step {
     case "phones":
     case "dates":
     case "numbers":
+    case "check":
     case "drop":
     case "join":
       return { ...step, columns: step.columns.map(idOf) };
@@ -89,24 +90,25 @@ export function makeProgramme(id: string, name: string, steps: readonly Step[], 
 }
 
 /**
- * Fits a programme to a table. A heading matches when only capitals, spaces and punctuation differ.
+ * Fits a programme to a table. A heading also matches when only capitals, spaces and punctuation differ, and then when
+ * accents or joined words do. "Price €" is never "Price $", and where two columns come into question neither is taken:
+ * a step that does nothing says so, but one that works on the wrong column does not.
  * `newId` names the steps, so that the same programme can run twice on one table.
  */
 export function fitProgramme({ columns, steps }: Pick<Programme, "columns" | "steps">, table: Pick<Table, "columns">, newId?: () => string): { steps: Step[]; missing: string[] } {
   const found = new Map<string, string>();
   const taken = new Set<string>();
   const missing: string[] = [];
-  const match = (test: (heading: string, wanted: string) => boolean) => {
-    for (const { id, name } of columns) {
-      if (found.has(id)) continue;
-      const hit = table.columns.find((column) => !taken.has(column.id) && test(column.name, name));
-      if (!hit) continue;
-      found.set(id, hit.id);
-      taken.add(hit.id);
+  for (const keyOf of [(name: string) => name, sureKey, headingKey]) {
+    const open = columns.filter(({ id }) => !found.has(id)).map(({ id, name }) => ({ id, key: keyOf(name) }));
+    const free = table.columns.filter(({ id }) => !taken.has(id)).map(({ id, name }) => ({ id, key: keyOf(name) }));
+    for (const { id, key } of open) {
+      const hits = free.filter((column) => column.key === key);
+      if (!key || hits.length !== 1 || open.filter((column) => column.key === key).length !== 1) continue;
+      found.set(id, hits[0].id);
+      taken.add(hits[0].id);
     }
-  };
-  match((heading, wanted) => heading === wanted);
-  match((heading, wanted) => keyOf(heading) !== "" && keyOf(heading) === keyOf(wanted));
+  }
   for (const { id, name } of columns) if (!found.has(id)) missing.push(name);
   // A column that is not there gets an id no table has, so that its steps are skipped and say so.
   const known = new Set(columns.map(({ id }) => id));
@@ -156,7 +158,7 @@ const lookup = (value: unknown): Lookup => {
 
 const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Kind }>, "kind"> } = {
   letters: (from) => ({ columns: columnList(from.columns) }),
-  spaces: (from) => ({ columns: columnList(from.columns), repeated: flag(from.repeated), breaks: flag(from.breaks), invisible: flag(from.invisible) }),
+  spaces: (from) => ({ columns: columnList(from.columns), ...(from.ends !== undefined && { ends: flag(from.ends) }), repeated: flag(from.repeated), breaks: flag(from.breaks), invisible: flag(from.invisible) }),
   fillers: (from) => ({ columns: columnList(from.columns), words: texts(from.words) }),
   blankRows: () => ({}),
   blankColumns: () => ({}),
@@ -164,7 +166,8 @@ const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Ki
   case: (from) => ({ columns: columnList(from.columns), mode: one(from.mode, ["upper", "lower", "title", "sentence"]), onlyFlat: flag(from.onlyFlat) }),
   phones: (from) => ({
     columns: texts(from.columns),
-    style: one(from.style, ["world", "digits"]),
+    style: one(from.style, ["world", "digits", "pattern"]),
+    ...(from.pattern !== undefined && { pattern: text(from.pattern) }),
     home: text(from.home).replace(/\D/g, "").slice(0, 4),
     codes: texts(from.codes).map((code) => code.replace(/\D/g, "").slice(0, 4)),
     bareLength: whole(from.bareLength, 0, 15),
@@ -172,7 +175,7 @@ const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Ki
     keepPlus: flag(from.keepPlus),
     dropExtension: flag(from.dropExtension),
   }),
-  dates: (from) => ({ columns: texts(from.columns), order: one(from.order, ["auto", "day", "month"]), ...(from.usual !== undefined && { usual: one(from.usual, ["day", "month"]) }), format: one(from.format, dateFormats), language: /^[a-z]{2}$/.test(text(from.language)) ? text(from.language) : "en", keepTime: flag(from.keepTime) }),
+  dates: (from) => ({ columns: texts(from.columns), order: one(from.order, ["auto", "day", "month"]), ...(from.usual !== undefined && { usual: one(from.usual, ["day", "month"]) }), ...(from.century !== undefined && { century: one(from.century, ["auto", "1900", "2000"]) }), format: one(from.format, dateFormats), language: /^[a-z]{2}$/.test(text(from.language)) ? text(from.language) : "en", keepTime: flag(from.keepTime) }),
   numbers: (from) => ({
     columns: texts(from.columns),
     reading: one(from.reading, ["auto", ".", ","]),
@@ -200,7 +203,14 @@ const readers: { [Kind in StepKind]: (from: Bag) => Omit<Extract<Job, { kind: Ki
   layout: (from) => ({ columns: list(from.columns, column), dropped: texts(from.dropped) }),
   split: (from) => ({ column: text(from.column), by: text(from.by), at: one(from.at, ["every", "first", "last"]), names: texts(from.names), keep: flag(from.keep) }),
   join: (from) => ({ columns: texts(from.columns), by: text(from.by), name: text(from.name), keep: flag(from.keep) }),
-  lookup: (from) => ({ column: text(from.column), table: lookup(from.table), loose: flag(from.loose), otherwise: text(from.otherwise) }),
+  lookup: (from) => ({
+    column: text(from.column),
+    table: lookup(from.table),
+    loose: flag(from.loose),
+    otherwise: text(from.otherwise),
+    ...(from.pairs !== undefined && { pairs: list(from.pairs, (entry) => ({ from: text(bag(entry).from), to: text(bag(entry).to) })) }),
+  }),
+  check: (from) => ({ columns: texts(from.columns), test: one(from.test, ["filled", "unique", "number", "date", "email", "inList"]), values: texts(from.values) }),
   edit: (from) => ({ cells: list(from.cells, (entry) => ({ row: whole(bag(entry).row, 0, 1e9), column: text(bag(entry).column), value: text(bag(entry).value) })) }),
   rows: (from) => ({ drop: list(from.drop, (entry) => whole(entry, 0, 1e9)) }),
 };

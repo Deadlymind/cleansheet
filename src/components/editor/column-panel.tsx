@@ -51,6 +51,14 @@ export function ColumnPanel({ desk, id, quiet = false }: { desk: Desk; id: strin
                 <dt>{t("Different")}</dt>
                 <dd>{amount(profile.distinct)}</dd>
               </div>
+              {profile.kind === "number" && profile.open ? (
+                <div>
+                  <dt>{t("Sum")}</dt>
+                  <dd>
+                    <small>{counted(profile.open, "Not known: {count} number can be read in more than one way.", "Not known: {count} numbers can be read in more than one way.")}</small>
+                  </dd>
+                </div>
+              ) : null}
               {profile.mean !== null && profile.sum !== null ? (
                 <>
                   <div>

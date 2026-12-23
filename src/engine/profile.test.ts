@@ -23,6 +23,26 @@ describe("column profiles", () => {
     expect(profileOf(["a", "a", "", " ", "b"], "X")).toMatchObject({ rows: 5, filled: 3, distinct: 2 });
   });
 
+  it("adds up a column the way it writes its numbers", () => {
+    // By hand: 999.50 + 1234 + 2500 + 12.50 + 1000000 = 1004746, and a fifth of it
+    const german = profileOf(["999,50", "1.234", "2.500", "12,5", "1.000.000"], "Betrag");
+    expect(german).toMatchObject({ kind: "number", decimal: ",", open: 0, sum: 1004746, ends: ["12.5", "1000000"] });
+    expect(german.mean).toBeCloseTo(200949.2, 6);
+    const english = profileOf(["1,200.50", "80", "n/a", "$5.50"], "Sum");
+    expect(english).toMatchObject({ decimal: ".", sum: 1286, fits: 3, rest: 1 });
+  });
+  it("names no sum that could be wrong", () => {
+    expect(profileOf(["1.234", "2.500", "900"], "Sum")).toMatchObject({ kind: "number", decimal: null, open: 2, sum: null, mean: null });
+    expect(profileOf(["10%", "7", "12%"], "Share")).toMatchObject({ open: 0, sum: null, mean: null });
+    expect(profileOf(["$10", "7 €"], "Price")).toMatchObject({ sum: null });
+  });
+  it("counts the dates that can be read in two ways", () => {
+    expect(profileOf(["03/04/2026", "2026-05-06", "04/04/2026"], "Day")).toMatchObject({ kind: "date", open: 1 });
+    expect(profileOf(["03/04/2026", "13/05/2026"], "Day")).toMatchObject({ open: 0, ends: ["2026-04-03", "2026-05-13"] });
+    expect(profileOf(["12/05/45", "3 March 1961", "9 June 1978"], "Born")).toMatchObject({ open: 1 });
+    expect(profileOf(["13/05/45", "3 March 1961", "9 June 1978"], "Born")).toMatchObject({ open: 0, ends: ["1945-05-13", "1978-06-09"] });
+  });
+
   it("puts every number into exactly one bar", () => {
     const cells = Array.from({ length: 500 }, (_, index) => String(((index * 37) % 211) / 10));
     const profile = profileOf(cells, "X");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import { toBook } from "./export";
-import { findHeading, openSource, type Reading, readTable } from "./read";
+import { findCuts, findHeading, openSource, type Reading, readTable } from "./read";
 import { rowsOf, tableOf } from "./table";
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
@@ -37,7 +37,63 @@ describe("text files", () => {
   it("sees when there are no headings, and lets you say so", async () => {
     expect(await read("a.csv", "Ada,ada@example.org\nBob,bob@example.org\n")).toMatchObject({ names: ["Column 1", "Column 2"], found: { heading: 0 } });
     expect((await read("a.csv", "1,2\n3,4\n", { heading: 0 })).rows).toEqual([["1", "2"], ["3", "4"]]);
-    expect(findHeading([["2024", "2025"], ["1", "2"]])).toBe(1);
+    expect(findHeading([["2024", "2025"], ["1", "2"]])).toEqual({ line: 1, unsure: false });
+  });
+  it.each<[string, "record" | "heading" | "unsure"]>([
+    ["1001,2026-01-03,0,0,\n1002,2026-01-04,12.5,0,x\n1003,2026-01-05,8,1,", "record"],
+    ["Ann,12\nBob,15\nCid,9", "record"],
+    ["ann@example.org\nbob@example.org", "record"],
+    ["Ann,+44 20 7946 0101\nBob,+44 20 7946 0102", "record"],
+    ["Ann,Leeds,open\nBob,York,open\nCid,Leeds,closed", "record"],
+    ["1998,Ann\n2001,Bob\n1987,Cid", "record"],
+    ["Name,Phone,Joined\nAnn,555-0101,2026-01-03", "heading"],
+    ["Town,2024,2025\nLeeds,10,12\nYork,7,9", "heading"],
+    ["Room,2026-01-01,2026-01-02\nA,3,4\nB,5,6", "heading"],
+    ["Name,Town\nAnn,Leeds\nName,Town\nBob,York", "heading"],
+    ["Name,Town\nAnn,Leeds\nBob,York", "heading"],
+    ["Size,36,37,38\nRed,5,2,0\nBlue,1,0,4", "unsure"],
+    ["Ann,unknown,2026-01-03\nBob,12,2026-01-04\nCid,15,2026-01-05", "unsure"],
+    ["Ann,Leeds\nBob,York\nCid,Leeds", "unsure"],
+  ])("tells whether the first line of %j is one of the records", (text, looks) => {
+    expect(findHeading(text.split("\n").map((line) => line.split(",")))).toEqual({ line: looks === "record" ? 0 : 1, unsure: looks === "unsure" });
+  });
+  it("says what it did with the headings and with cells that have none", async () => {
+    const found = async (text: string) => (await read("a.csv", text)).found;
+    const quiet = { above: 0, doubled: 0, unnamed: 0, astray: { rows: 0, line: 0 }, unsure: false };
+    expect(await found("Name,Town\nAnn,Leeds\n")).toMatchObject(quiet);
+    expect(await found("Name,Name,,Total\nA,B,C,1\nD,E,F,2\n")).toMatchObject({ ...quiet, doubled: 1, unnamed: 1 });
+    expect(await found("Sales 2026,,\n,,\nName,Month,Total\nA,Jan,1\nB,Feb,2\n")).toMatchObject({ ...quiet, heading: 3, above: 1 });
+    // "3, Low Road" without its quotes makes one cell more. The cell before it goes over two lines.
+    const shifted = await read("a.csv", 'Name,Address,Town\nAnn,"12 High Street\nFlat 2",Leeds\nBob,3, Low Road,York\nCid,9 Mill Lane,Hull\n');
+    expect(shifted.names).toEqual(["Name", "Address", "Town", "Column 4"]);
+    expect(shifted.found).toMatchObject({ ...quiet, astray: { rows: 1, line: 4 } });
+    // Every row has a fourth cell, so it is a column that nobody has named.
+    expect(await found("Name,Town\nAnn,Leeds,1\nBob,York,2\n")).toMatchObject({ ...quiet, unnamed: 1 });
+  });
+  it("reads a file the old way when work from that time counts its rows", async () => {
+    expect((await read("a.csv", "1001,2026-01-03,0\n1002,2026-01-04,12.5\n", { old: true })).rows).toEqual([["1002", "2026-01-04", "12.5"]]);
+    expect((await read("a.csv", "ann@example.org\nbob@example.org\n", { old: true })).rows).toHaveLength(2);
+    expect((await read("fixed.txt", "ID    Name        Town\n1     Ann Lee     Leeds\n2     Bob Marsh   York\n", { old: true })).names).toEqual(["ID Name Town"]);
+  });
+  it("reads columns with fixed widths", async () => {
+    const text = "ID    Name        Town      Fee\n1     Ann Lee     Leeds   12.50\n2     Bob Marsh   York     9.00\n13    Cid Moe     Hull   100.00\n";
+    const { names, rows, found } = await read("fixed.txt", text);
+    expect(names).toEqual(["ID", "Name", "Town", "Fee"]);
+    expect(rows).toEqual([["1", "Ann Lee", "Leeds", "12.50"], ["2", "Bob Marsh", "York", "9.00"], ["13", "Cid Moe", "Hull", "100.00"]]);
+    expect(found).toMatchObject({ separator: "fixed", cuts: [0, 6, 18, 25], heading: 1, astray: { rows: 0, line: 0 } });
+    // The town of the last line is too long for its column.
+    const own = await read("fixed.txt", "1  Leeds12\n2  York  9\n3  Kingston7\n", { separator: "fixed", cuts: [0, 3, 8], heading: 0 });
+    expect(own.rows).toEqual([["1", "Leeds", "12"], ["2", "York", "9"], ["3", "Kings", "ton7"]]);
+    expect(own.found.astray).toEqual({ rows: 2, line: 1 });
+  });
+  it("does not cut texts that only have spaces in them", async () => {
+    expect(findCuts(["Ann Lee", "Bob Fox", "Cid Moe"])).toEqual([0]);
+    expect(findCuts(["Members of the society", "", "ID  Name", "1   Ann", "2   Bob"])).toEqual([0, 4]);
+    // "Ada Byron" leaves one space only. The gap in "First name" is none: nothing begins behind it in the other lines.
+    expect(findCuts(["Name      Town", "Ada Byron Leeds", "Bo Li     York", "Cy Ames   Hull"])).toEqual([0, 10]);
+    expect(findCuts(["First name  Town", "Ann         Leeds", "Bob         York", "Cid         Hull"])).toEqual([0, 12]);
+    expect((await read("a.txt", "Name  ,Town\nAnn   ,Leeds\nBob   ,York\n")).found).toMatchObject({ separator: ",", cuts: [] });
+    expect((await read("a.txt", "Name\nAnn Lee\nBob Fox\n")).rows).toEqual([["Ann Lee"], ["Bob Fox"]]);
   });
   it("finds out how the letters were saved", async () => {
     const latin = Uint8Array.from("Town;Fee\nZürich;5\n", (letter) => letter.charCodeAt(0));
@@ -102,6 +158,42 @@ describe("workbooks", () => {
     });
     // A text with a number of its own stays the way the sheet shows it.
     expect((await read("a.xlsx", file)).rows).toEqual([["12.5%", "7.25%", "$5.125", "-1234.567", "Q1 5.13"], ["50%", "7.0%", "$5.00", "-2.00", "Q1 5.00"]]);
+  });
+  it("writes days so that they can be read in one way only", async () => {
+    // 46115 is the 3rd of April 2026, and .4375 is half past ten.
+    const patterns = ["dd/mm/yyyy", "dd.mm.yyyy", "d-mmm", "d. mmm yyyy", "d mmmm yyyy", "mmm yyyy", "dd.mm.yyyy hh:mm", "m/d/yy h:mm", "yyyy-mm-dd hh:mm:ss", "h:mm", "dd/mm/yy", "hh.mm"];
+    const values = [46115, 46115, 46115, 46115, 46115, 46113, 46115.4375, 46115.4375, 46115.4375, 0.4375, 46115.4375, 0.4375];
+    const file = book([patterns.map((_, place) => `H${place}`), values], (sheet) => {
+      patterns.forEach((pattern, place) => {
+        sheet[`${String.fromCharCode(65 + place)}2`].z = pattern;
+      });
+    });
+    expect((await read("a.xlsx", file)).rows).toEqual([
+      ["2026-04-03", "2026-04-03", "2026-04-03", "2026-04-03", "3 April 2026", "Apr 2026", "2026-04-03 10:30", "2026-04-03 10:30", "2026-04-03 10:30:00", "10:30", "2026-04-03 10:30", "10:30"],
+    ]);
+    // Work that was kept by an older version finds what it knows.
+    expect((await read("a.xlsx", file, { old: true })).rows[0].slice(0, 3)).toEqual(["03/04/2026", "46115", "3-Apr"]);
+  });
+  it("does not take the comma between thousands for a part of the number", async () => {
+    const file = book([["Euro", "Account", "Thousands", "Science", "Half"], [1234, -1234.5, 1234567, 123456, 1.5]], (sheet) => {
+      ['#,##0 "€"', "_-* #,##0.00 €_-;-* #,##0.00 €_-", "#,##0,", "0.00E+00", "# ?/?"].forEach((pattern, place) => {
+        sheet[`${"ABCDE"[place]}2`].z = pattern;
+      });
+    });
+    expect((await read("a.xlsx", file)).rows).toEqual([["1234 €", "-1234.50 €", "1234567", "123456", "1.5"]]);
+  });
+  it("shows a formula that has no result yet, and names hidden worksheets", async () => {
+    const sheet = XLSX.utils.aoa_to_sheet([["A", "Sum"], [1, null], [2, 5]]);
+    sheet.B2 = { t: "n", f: "A2+A3" };
+    const file = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(file, XLSX.utils.aoa_to_sheet([["Old"], ["x"]]), "Backup");
+    XLSX.utils.book_append_sheet(file, sheet, "Data");
+    file.Workbook = { Sheets: [{ Hidden: 1 }, { Hidden: 0 }] };
+    const source = await openSource("a.xlsx", new Uint8Array(XLSX.write(file, { type: "array", bookType: "xlsx" }) as ArrayBuffer));
+    expect(source).toMatchObject({ sheets: ["Data", "Backup"], hidden: ["Backup"] });
+    const { table, found } = await readTable(source, "Data", {}, String);
+    expect(rowsOf(table)).toEqual([["1", "=A2+A3"], ["2", "5"]]);
+    expect(found).toMatchObject({ formulas: 1 });
   });
   it("starts at the first worksheet that holds something, wherever the table stands in it", async () => {
     const file = book([[], [null, "Name", "Town"], [null, "Ada", "Leeds"], [], [null, "Bob", null]]);

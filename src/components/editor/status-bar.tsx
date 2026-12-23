@@ -1,7 +1,8 @@
 "use client";
 import { Check, CloudOff } from "lucide-react";
 import { Spaced } from "@/components/marks";
-import { readNumber, toNumber } from "@/engine/numbers";
+import { addUp } from "@/engine/numbers";
+import { countValues } from "@/engine/table";
 import { t } from "@/i18n";
 import { amount, counted } from "@/lib/figures";
 import { useLocale } from "@/use-locale";
@@ -12,21 +13,24 @@ import { useAnswer } from "./use-answer";
 import type { Desk } from "./use-desk";
 
 /** The numbers among the selected cells, as long as there are only a few and all of them are on screen. */
-function sumOf({ box, source }: Desk): number | null {
+function sumOf({ box, source, shown, report }: Desk): number | null {
   if (!box || cellsIn(box) > 2000) return null;
-  let sum = 0;
-  let count = 0;
+  const rows: (readonly string[])[] = [];
   for (let row = box.top; row <= box.bottom; row += 1) {
     const cells = source.row(row)?.cells;
     if (!cells) return null;
-    for (const cell of cells.slice(box.left, box.right + 1)) {
-      const number = readNumber(cell) ? toNumber(cell) : null;
-      if (number === null) continue;
-      sum += number;
-      count += 1;
-    }
+    rows.push(cells);
   }
-  return count > 1 ? sum : null;
+  // What 1.234 means is up to the whole column, and not to the few cells of it that are selected.
+  const parts = (shown?.columns ?? []).slice(box.left, box.right + 1).map(({ id }, across) => ({
+    counts: countValues(rows.map((cells) => cells[box.left + across])),
+    decimal: report?.profiles[report.columns.findIndex((column) => column.id === id)]?.decimal ?? null,
+  }));
+  const sums = parts.map(({ counts, decimal }) => addUp(counts, decimal)).filter(({ cells }) => cells > 0);
+  // Euros in one column and dollars in the next do not add up either.
+  const alike = addUp(parts.flatMap(({ counts }) => [...counts]), ".").sum !== null;
+  const count = sums.reduce((sum, { cells }) => sum + cells, 0);
+  return count > 1 && alike ? sums.reduce<number | null>((all, { sum }) => (all === null || sum === null ? null : all + sum), 0) : null;
 }
 
 /** What is wrong with the active cell, or nothing. */

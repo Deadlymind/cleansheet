@@ -15,11 +15,11 @@ import { tableFrom } from "@/lib/pasted";
 import { keepProgramme } from "@/lib/programmes";
 import { editorKeys, fileOf as storedFile, keepFile } from "@/lib/saved";
 import { faultFrom } from "@/machine/client";
-import { type Kept, type Marks, readKept, type Widths } from "./kept";
+import { type Kept, type Marks, readKept, readsNow, type Widths } from "./kept";
 import { TableSource } from "./table-source";
 import { isTouched, newId, sheetOf, startWork, withSheet, type Work } from "./work";
 
-export type Opened = { token: number; file: File; sample: SampleId | null; language: string; sheets: readonly string[] };
+export type Opened = { token: number; file: File; sample: SampleId | null; language: string; sheets: readonly string[]; /** Those of them that Excel does not show. */ hidden: readonly string[] };
 const noMarks: Marks = { chosen: [], refused: [] };
 const isProgrammeFile = (file: File) => /\.json$/i.test(file.name);
 
@@ -56,7 +56,7 @@ export function useFile() {
   const kept = useMemo((): Kept | null => {
     if (!opened || (opened.sample && !isTouched(work))) return null;
     const { file, sample, language } = opened;
-    return { name: file.name, size: file.size, language, sample, work, widths, marks, options, title };
+    return { reads: readsNow, name: file.name, size: file.size, language, sample, work, widths, marks, options, title };
   }, [opened, work, widths, marks, options, title]);
 
   /** The file that belongs to a stored draft. */
@@ -74,7 +74,7 @@ export function useFile() {
       if (!made) return false;
       const back = from && made.sheets.includes(from.work.sheet) ? from : null;
       line.reset(back ? back.work : startWork(made.sheet));
-      setOpened({ token: made.token, file, sample, language, sheets: made.sheets });
+      setOpened({ token: made.token, file, sample, language, sheets: made.sheets, hidden: made.hidden });
       setMarks(back?.marks ?? noMarks);
       setWidths(back?.widths ?? {});
       setOptions(back?.options ?? {});

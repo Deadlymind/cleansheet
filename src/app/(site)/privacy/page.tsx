@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SavedWork } from "@/components/site/saved-work";
 import { CareSymbol, type SymbolName } from "@/components/symbols";
+import { DesignNote } from "@/design/DesignSwitch";
 import "@/styles/text.css";
 
 export const metadata: Metadata = {
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy/" },
 };
 
-const sections: readonly { symbol: SymbolName; off?: boolean; title: string; body: readonly string[]; saved?: boolean }[] = [
+const sections: readonly { symbol: SymbolName; off?: boolean; title: string; body: readonly string[]; saved?: boolean; design?: boolean }[] = [
   {
     symbol: "cloud",
     off: true,
@@ -38,6 +39,7 @@ const sections: readonly { symbol: SymbolName; off?: boolean; title: string; bod
     symbol: "fillers",
     title: "Cookies and local storage",
     body: ["CleanSheet does not use tracking or advertising cookies. Your browser saves your theme and language preferences in local storage for future visits. You can clear these preferences in your browser settings at any time."],
+    design: true,
   },
   {
     symbol: "join",
@@ -56,7 +58,7 @@ const sections: readonly { symbol: SymbolName; off?: boolean; title: string; bod
   {
     symbol: "dates",
     title: "Changes to this policy",
-    body: ["If this policy changes, the updated version will be published on this page with a new revision date.", "Last updated: 22 December 2026"],
+    body: ["If this policy changes, the updated version will be published on this page with a new revision date.", "Last updated: 23 December 2026"],
   },
 ];
 
@@ -66,7 +68,7 @@ export default function PrivacyPage() {
       <h1>Privacy policy</h1>
       <p className="sheet-lead">Your spreadsheets stay on your device.</p>
       <div className="linen">
-        {sections.map(({ symbol, off, title, body, saved }) => (
+        {sections.map(({ symbol, off, title, body, saved, design }) => (
           <section key={title} className="linen-row">
             <CareSymbol name={symbol} off={off} size={44} />
             <h2>{title}</h2>
@@ -74,6 +76,7 @@ export default function PrivacyPage() {
               {body.map((text) => (
                 <p key={text}>{text}</p>
               ))}
+              {design ? <DesignNote /> : null}
               {saved ? <SavedWork /> : null}
             </div>
           </section>

@@ -20,7 +20,7 @@ const special: Partial<Record<ColumnKind, ToolKind>> = { phone: "phones", date: 
 /** The tools for a column, the most likely first. */
 export function toolsFor(kind: ColumnKind | undefined): readonly ToolKind[] {
   const own = kind && special[kind];
-  return [...(own ? [own] : []), "spaces", ...(kind === "text" || kind === undefined ? (["merge", "case"] as const) : []), "replace", "fill", "split"];
+  return [...(own ? [own] : []), "spaces", ...(kind === "text" || kind === undefined ? (["merge", "case"] as const) : []), "replace", "fill", "split", "check"];
 }
 
 export function columnMenu(desk: Desk, { id, name }: Column, place: number, rename: () => void): Item[] {

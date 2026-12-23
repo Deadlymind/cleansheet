@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { faultText, tellCut, tooLargeText } from "@/components/faults";
 import { Peg } from "@/components/line-parts";
+import { readingNotes } from "@/components/reading-notes";
 import { SmallCloth } from "@/components/small-cloth";
-import { describe, stepLooks } from "@/components/steps/words";
+import { describe, ruleNames, sheetText, stepLooks } from "@/components/steps/words";
 import { CareSymbol } from "@/components/symbols";
 import { endingFor, exportDefaults, type ExportOptions, fitsBook, type Made } from "@/engine/export";
 import { openProgramme, type Programme } from "@/engine/programme";
@@ -21,6 +22,7 @@ import { usePastedTable } from "@/lib/pasted";
 import { keepProgramme, onProgrammes, savedProgrammes } from "@/lib/programmes";
 import { suggestForSociety } from "@/lib/society";
 import { faultFrom, MachineClient } from "@/machine/client";
+import type { Washed } from "@/machine/types";
 import { useLocale } from "@/use-locale";
 import { cellsCleaned, type Item, type Own, Queue, sumUp } from "./queue";
 
@@ -29,6 +31,7 @@ const sampleId = "monthly";
 /** The steps of the basic wash. It takes only those of them that a file needs. */
 const basicSteps = ["letters", "spaces", "fillers", "blankRows", "blankColumns", "phones", "dates", "numbers", "merge", "doubles"] as const;
 const isProgrammeFile = (file: File) => /\.json$/i.test(file.name);
+const inOneLine = (parts: readonly string[]): string => new Intl.ListFormat(locale(), { type: "unit" }).format(parts);
 /** `options` holds what somebody has chosen. The rest follows from the files. */
 type Kept = { files: readonly Own[]; choice: string; options: Partial<ExportOptions>; together: boolean; source: boolean };
 /** Larger loads are not written to the device's storage. */
@@ -178,6 +181,8 @@ export function ManyFiles() {
   }, [draft.ready, machine, queue]);
 
   const clean = items.filter(({ state }) => state === "done");
+  /** Files with cells that break a rule of the programme. */
+  const broken = new Set(clean.flatMap(({ book, washed }) => (washed?.broken.length ? [book] : []))).size;
   // A workbook keeps its worksheets together. Any other file holds one table.
   const parcels = options.kind === "xlsx" ? [...new Set(clean.map(({ book }) => book))].map((book) => clean.filter((item) => item.book === book)) : clean.map((item) => [item]);
   const nameFor = ([{ file, sheet }, ...more]: readonly Item[]) => {
@@ -248,7 +253,7 @@ export function ManyFiles() {
               </option>
             ))}
           </select>
-          <p className="batch-note">{choice === basic ? "Every file gets what it needs: only steps that lose nothing and leave nothing to guess." : "The same steps for every file. Columns are found by their headings, wherever they stand."}</p>
+          <p className="batch-note">{choice === basic ? "Every file gets the steps it needs. Currency signs come off the numbers, and what could mean two things stays as it is." : "The same steps for every file. Columns are found by their headings, wherever they stand."}</p>
           <button type="button" className="batch-fold" aria-expanded={unfolded} aria-controls={`${id}-steps`} onClick={() => setUnfolded(!unfolded)}>
             <span className="batch-symbols" aria-hidden="true">
               {kinds.map((step, index) => (
@@ -337,7 +342,8 @@ export function ManyFiles() {
         <div className="batch-go">
           {tooLarge ? <p className="batch-long">{tooLargeText}</p> : null}
           <p role="status" data-user-content="" className="batch-sum">
-            {busy ? t("{done} of {all} files washed", { done: sums.through, all: sums.files }) : sums.files ? `${t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) })}, ${counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")}` : ""}
+            {busy ? t("{done} of {all} files washed", { done: sums.through, all: sums.files }) : sums.files ? inOneLine([t("{before} rows in, {after} out", { before: amount(sums.rows.before), after: amount(sums.rows.after) }), counted(sums.cells, "{count} cell cleaned", "{count} cells cleaned")]) : ""}
+            {!busy && broken ? <strong>{counted(broken, "{count} file breaks a rule", "{count} files break a rule")}</strong> : null}
           </p>
           <button type="button" className={samples ? "btn" : "btn btn-main"} disabled={!ready} onClick={() => void downloadAll()}>
             <Download size={19} aria-hidden="true" />
@@ -352,6 +358,7 @@ export function ManyFiles() {
 function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void; onSave: () => void }) {
   const { file, sheet, state, corner, washed, fault } = item;
   const name = sheet ? `${file.name}, ${sheet}` : file.name;
+  const rule = ({ test, columns, count }: Washed["broken"][number]) => counted(count, "{count} cell in {columns} breaks the rule “{rule}”", "{count} cells in {columns} break the rule “{rule}”", { columns: inOneLine(columns), rule: t(ruleNames[test]) });
   return (
     <li className="hanging" data-state={state}>
       <span className="rope" aria-hidden="true" />
@@ -360,7 +367,7 @@ function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void;
       </SmallCloth>
       <h3 translate="no" title={name}>
         {file.name}
-        {sheet ? <span>{sheet}</span> : null}
+        {sheet ? <span>{sheetText(sheet, washed?.hidden)}</span> : null}
       </h3>
       <div className="hanging-facts" data-user-content="">
         {state === "failed" && fault ? <p className="hanging-fault">{faultText(fault)}</p> : null}
@@ -369,7 +376,17 @@ function Hanging({ item, onRemove, onSave }: { item: Item; onRemove: () => void;
           <>
             <p>{t("{before} rows in, {after} out", { before: amount(washed.rows.before), after: amount(washed.rows.after) })}</p>
             <p>{counted(cellsCleaned(washed), "{count} cell cleaned", "{count} cells cleaned")}</p>
-            {washed.missing.length ? <p className="hanging-missing">{t("Not found: {names}", { names: new Intl.ListFormat(locale(), { type: "unit" }).format(washed.missing) })}</p> : null}
+            {washed.broken.map((one, index) => (
+              <p key={index} className="hanging-broken">
+                {rule(one)}
+              </p>
+            ))}
+            {washed.missing.length ? <p className="hanging-missing">{t("Not found: {names}", { names: inOneLine(washed.missing) })}</p> : null}
+            {readingNotes(washed.found).map((note) => (
+              <p key={note} className="hanging-note">
+                {note}
+              </p>
+            ))}
           </>
         ) : null}
       </div>

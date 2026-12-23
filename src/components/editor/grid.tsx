@@ -483,6 +483,16 @@ function CellField({ text, label, onDone }: { text: string; label: string; onDon
     over.current = true;
     onDone(value, go);
   };
+  // Closing the page does not take the focus out of the field. What stands in it has to be in the work before that is stored.
+  const leave = useEffectEvent(() => {
+    const value = field.current?.value;
+    if (value !== undefined) flushSync(() => done(value, "away"));
+  });
+  useEffect(() => {
+    const keep = () => leave();
+    window.addEventListener("pagehide", keep, true);
+    return () => window.removeEventListener("pagehide", keep, true);
+  }, []);
   return (
     <textarea
       ref={field}

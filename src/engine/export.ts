@@ -1,6 +1,7 @@
 /** Writes the clean table as CSV, as a workbook, as JSON or for the clipboard. */
 import type { CellObject, WorkSheet } from "xlsx";
-import type { Cells, Table } from "./table";
+import { dayNumber, readDate } from "./dates";
+import { type Cells, isBlank, type Table } from "./table";
 
 export type FileKind = "csv" | "xlsx" | "json";
 export type ExportOptions = {
@@ -8,7 +9,7 @@ export type ExportOptions = {
   separator: "," | ";" | "\t" | "|";
   /** Three bytes at the start that tell Excel the file is UTF-8. */
   mark: boolean;
-  /** Write plain numbers as numbers. Codes, phone numbers and postcodes stay text. */
+  /** Write plain numbers as numbers, and days in a workbook as days. Codes, phone numbers and postcodes stay text. */
   numbers: boolean;
 };
 export const exportDefaults: ExportOptions = { kind: "csv", separator: ",", mark: true, numbers: true };
@@ -87,6 +88,18 @@ const isCode = /^(?:0\d+|\+\d+|\d{12,})$/;
 export const holdsNumbers = (cells: Cells): boolean => !cells.some((value) => isCode.test(value));
 export const isPlainNumber = (value: string): boolean => plainNumber.test(value) && value.replace(/\D/g, "").length <= 15;
 
+/** Excel counts its days from the end of 1899, and only those from March 1900 on are right. */
+const firstDay = Date.UTC(1899, 11, 30) / 86_400_000;
+/** The day as Excel counts it, for texts like 2026-12-31, or null. */
+export function excelDay(value: string): number | null {
+  if (!/^\d{4}-\d\d-\d\d$/.test(value)) return null;
+  const read = readDate(value);
+  const day = read?.sure ? dayNumber(read) - firstDay : 0;
+  return day > 60 ? day : null;
+}
+/** Whether every cell of a column is a day written like 2026-12-31. One that is not, and the whole column stays text. */
+export const holdsDays = (cells: Cells): boolean => cells.some((value) => !isBlank(value)) && cells.every((value) => value === "" || excelDay(value) !== null);
+
 export function toJson(table: Table, numbers: boolean): string[] {
   const names = table.columns.map(({ name }) => JSON.stringify(name));
   const numeric = table.cells.map((cells) => numbers && holdsNumbers(cells));
@@ -130,8 +143,11 @@ export async function toBook(sheets: readonly { name: string; table: Table }[], 
       return { t: "s", v: value.slice(0, longestCell) };
     };
     const numeric = table.cells.map((cells) => numbers && holdsNumbers(cells));
+    const days = table.cells.map((cells) => numbers && holdsDays(cells));
     const cellOf = (value: string, column: number): CellObject | undefined => {
       if (value === "") return undefined;
+      const day = days[column] ? excelDay(value) : null;
+      if (day !== null) return { t: "n", v: day, z: "yyyy-mm-dd" };
       if (!numeric[column] || !isPlainNumber(value)) return text(value);
       // 12.50 is stored as the number 12.5 and shown with two places, as before.
       const places = value.split(".")[1]?.length ?? 0;

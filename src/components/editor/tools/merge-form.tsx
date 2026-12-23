@@ -1,7 +1,7 @@
 "use client";
 /** Different spellings of the same thing: tick the ones that belong together and choose the right one. */
 import type { JobOf } from "@/engine/steps";
-import { type Group, keyOf } from "@/engine/similar";
+import { type Group, sureKey } from "@/engine/similar";
 import { t } from "@/i18n";
 import { amount, counted } from "@/lib/figures";
 import { stageKey, useAnswer } from "../use-answer";
@@ -18,10 +18,10 @@ const chosenFor = ({ spellings }: Group, groups: readonly Chosen[]): Chosen | un
 const suggestion = ({ to, spellings }: Group, all = false): Chosen => ({ to, from: spellings.filter(({ value, sure }) => value !== to && (all || sure)).map(({ value }) => value) });
 /** What a tick on the whole group means: the sure ones, or all of them when there are none. */
 const usual = (group: Group): Chosen => suggestion(group, !suggestion(group).from.length);
-/** Adds the spellings that only differ from a chosen one in capitals, accents or punctuation. */
+/** Adds the spellings that only differ from a chosen one in capitals, spaces or punctuation. */
 const withKin = ({ spellings }: Group, chosen: Chosen): Chosen => {
-  const keys = new Set([chosen.to, ...chosen.from].map(keyOf));
-  return { ...chosen, from: [...new Set([...chosen.from, ...spellings.map(({ value }) => value).filter((value) => keys.has(keyOf(value)))])].filter((value) => value !== chosen.to) };
+  const keys = new Set([chosen.to, ...chosen.from].map(sureKey));
+  return { ...chosen, from: [...new Set([...chosen.from, ...spellings.map(({ value }) => value).filter((value) => keys.has(sureKey(value)))])].filter((value) => value !== chosen.to) };
 };
 
 export function MergeForm({ desk, job, set }: FormProps<"merge">) {
@@ -35,7 +35,7 @@ export function MergeForm({ desk, job, set }: FormProps<"merge">) {
     const from = (chosenFor(group, job.groups)?.from ?? []).filter((one) => one !== value);
     if (on) return change(group, { to, from: [...from, value] });
     // A spelling can only stay behind when the rule that would take it along is switched off.
-    change(group, { to, from }, job.loose && ![to, ...from].some((one) => keyOf(one) === keyOf(value)));
+    change(group, { to, from }, job.loose && ![to, ...from].some((one) => sureKey(one) === sureKey(value)));
   };
   const setLoose = (loose: boolean) =>
     set({
@@ -48,7 +48,7 @@ export function MergeForm({ desk, job, set }: FormProps<"merge">) {
     });
   const pickColumn = (column: string) => {
     set({ ...job, column, groups: [] });
-    // The spellings that are only told apart by capitals, accents and the like can be suggested at once.
+    // The spellings that are only told apart by capitals, spaces and the like can be suggested at once.
     void desk.source.machine.call("similar", { column, at: desk.at }).then(
       (found) => desk.setJob((now) => (now.kind === "merge" && now.column === column && !now.groups.length ? { ...now, groups: found.map((group) => suggestion(group)).filter(({ from }) => from.length) } : now)),
       () => undefined,
@@ -102,7 +102,7 @@ export function MergeForm({ desk, job, set }: FormProps<"merge">) {
         })}
       </ul>
       <Check checked={job.loose} onChange={setLoose} note="Useful for the next file, which may have others.">
-        Also merge spellings that only differ in capitals, accents or punctuation
+        Also merge spellings that only differ in capitals, spaces or punctuation
       </Check>
     </>
   );

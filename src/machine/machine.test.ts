@@ -119,6 +119,25 @@ describe("the machine", () => {
     expect([next(-1), next(1), next(4)]).toEqual([{ row: 1, column: 1 }, { row: 4, column: 1 }, { row: 1, column: 1 }]);
     expect(machine.seek({ stain: "lost", column: null, after: -1 })).toBeNull();
   });
+  it("marks the cells that break a rule, and shows only their rows when asked", async () => {
+    const { show } = await start("Name,Phone\nada,1\nbob,\ncy,3\ndi,  \n");
+    const rule = step("r", { kind: "check", columns: ["c1"], test: "filled", values: [] });
+    const all = await show({ trial: { step: rule, at: 0 } });
+    expect(all.trial).toMatchObject({ changed: 0, unread: 2 });
+    expect(all.list.map(({ stains }) => stains?.[1])).toEqual([undefined, "broken", undefined, "broken"]);
+    expect((await show({ trial: { step: rule, at: 0 }, touched: true })).list.map(({ id }) => id)).toEqual([1, 3]);
+    // Done, it changes nothing and still says how many there are.
+    expect(await show({ steps: [rule] })).toMatchObject({ outcomes: [{ changed: 0, unread: 2 }], size: { rows: 4, columns: 2 } });
+  });
+  it("names the worksheets that Excel does not show", async () => {
+    const { machine } = await start("A\n1\n");
+    const XLSX = await import("xlsx");
+    const book = XLSX.utils.book_new();
+    for (const name of ["Old", "Data"]) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["A"], [name]]), name);
+    book.Workbook = { Sheets: [{ Hidden: 1 }, { Hidden: 0 }] };
+    const file = new Blob([XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer]);
+    expect(await machine.open({ slot: "main", name: "a.xlsx", file, language: "en", columnName: "" })).toEqual({ sheets: ["Data", "Old"], hidden: ["Old"], sheet: "Data" });
+  });
   it("goes back to the table before a step while that step is being changed", async () => {
     const { show, machine } = await start("Name,Town\nada,Leeds\nbob,York\n");
     const split: Step = { id: "s", kind: "split", column: "c1", by: "e", at: "first", names: ["A", "B"], keep: false };
@@ -183,9 +202,9 @@ describe("the machine", () => {
     const { machine, show, sheet } = await start("Name,Town\n ada ,Leeds\n,\nbob,York\n");
     const steps = [spaces, { ...upper, off: true }, step("b", { kind: "blankRows" }), step("d", { kind: "drop", columns: ["c1"] })];
     await show({ steps });
-    const { file, lines } = await machine.changes({ sheet, reading: {}, steps, names: ["Spaces", "Case", "Empty rows", "Columns"], headings: ["Step", "Row", "Column", "Before", "After"], options: { ...exportDefaults, mark: false }, name: "a" });
-    expect((await file.text()).split("\r\n")).toEqual(["Step,Row,Column,Before,After", 'Spaces,1,Name," ada ",ada', "Empty rows,2,,,", "Columns,,Town,Town,"]);
-    expect(lines).toBe(3);
+    const { file, lines } = await machine.changes({ sheet, reading: {}, steps, names: ["Spaces", "Case", "Empty rows", "Columns"], headings: ["Step", "Row", "Column", "Before", "After"], read: { name: "Reading", notes: ["1 line above the headings was left out."] }, options: { ...exportDefaults, mark: false }, name: "a" });
+    expect((await file.text()).split("\r\n")).toEqual(["Step,Row,Column,Before,After", "Reading,,,,1 line above the headings was left out.", 'Spaces,1,Name," ada ",ada', "Empty rows,2,,,", "Columns,,Town,Town,"]);
+    expect(lines).toBe(4);
   });
   it("looks columns up in a second file", async () => {
     const { show, machine } = await start("Name,Town\nAda,leeds\nBob,York\n");
@@ -199,6 +218,16 @@ describe("the machine", () => {
     // After the first time only the name of the table is sent.
     const packed = { ...lookup, table: { ...table, keys: [], columns: [{ name: "Region", values: [] }] } } as Step;
     expect((await show({ steps: [packed, upper] })).list.map(({ cells }) => cells)).toEqual([["ADA", "leeds", "North"], ["BOB", "York", "North too"]]);
+    // A town that is spelled in another way finds its partner when somebody says so.
+    const misspelled = await start("Name,Town\nAda,Londn\nBob,York\nCy,Londn\nDi,Bath\n");
+    await misspelled.show();
+    await misspelled.machine.open({ slot: "second", name: "b.csv", file: new Blob(["Place,Region\nLondon,South\nYORK,North\n"]), language: "en", columnName: "" });
+    const places = await misspelled.machine.lookup({ sheet: "", reading: {}, key: "c0", columns: ["c1"], id: "t2", name: "b.csv" });
+    const near = { column: "c1", at: null, id: "t2" };
+    expect(misspelled.machine.matches({ ...near, loose: true })).toEqual([{ from: "Londn", to: "London", count: 2, sure: false }]);
+    expect(misspelled.machine.matches({ ...near, loose: false })).toEqual([{ from: "Londn", to: "London", count: 2, sure: false }, { from: "York", to: "YORK", count: 1, sure: true }]);
+    const paired = step("p", { kind: "lookup", column: "c1", table: places, loose: true, otherwise: "-", pairs: [{ from: "Londn", to: "London" }] });
+    expect((await misspelled.show({ steps: [paired] })).list.map(({ cells }) => cells[2])).toEqual(["South", "North", "South", "-"]);
     // Rows without a partner are counted, so that the form can say how many have one.
     const strict = await show({ trial: { step: { ...lookup, loose: false } as Step, at: 0 } });
     expect(strict.trial).toMatchObject({ unread: 2, size: { before: 2, after: 2 } });
@@ -222,13 +251,33 @@ describe("many files", () => {
     expect(lines[0]).toBe("File,Member,Town,Phone,Joined");
     expect(lines).toHaveLength(rows + 1);
     expect(await (await machine.take({ ids: ["january.csv"], options })).file.text()).toContain("Member,Town,Phone,Joined");
-    expect(lines.slice(1).filter((line) => !line.startsWith("april")).every((line) => /^\w+\.csv,[^,]+,[^,]+,\+1\d{10},2026-\d\d-\d\d$/.test(line))).toBe(true);
+    // Only in January, February and April enough numbers say that they are American. The others lose their decoration and nothing else.
+    const shapes = new Map(lines.slice(1).map((line) => [line.split(".")[0], line]).map(([month, line]) => [month, /,(\+1)?\d{10},(?:2026-\d\d-\d\d|\d\d\/\d\d\/2026)$/.exec(line)?.[1]]));
+    expect([...shapes]).toEqual([["january", "+1"], ["february", "+1"], ["march", undefined], ["april", "+1"], ["may", undefined]]);
+    expect(lines.slice(1).filter((line) => !line.startsWith("april")).every((line) => /^\w+\.csv,[^,]+,[^,]+,(?:\+1)?\d{10},2026-\d\d-\d\d$/.test(line))).toBe(true);
   });
   it("tells which headings a programme did not find", async () => {
     const machine = new Machine();
     const programme = makeProgramme("p", "Test", [upper], [{ id: "c0", name: "Customer" }]);
     const washed = await machine.batch({ id: "a", book: "a", sheet: null, name: "a.csv", file: new Blob(["Name\nada\n"]), language: "en", columnName: "", programme });
     expect(washed).toMatchObject({ missing: ["Customer"], tally: [], rows: { before: 1, after: 1 }, corner: { before: { headings: ["Name"], rows: [["ada"]] } } });
+  });
+  it("says in which files a rule is broken, and how each file was read", async () => {
+    const machine = new Machine();
+    const rules: Step[] = [step("a", { kind: "check", columns: ["c0", "c1"], test: "filled", values: [] }), step("b", { kind: "check", columns: ["c1"], test: "unique", values: [] })];
+    const programme = makeProgramme("p", "Rules", rules, [{ id: "c0", name: "Name" }, { id: "c1", name: "No" }]);
+    const wash = (name: string, text: string) => machine.batch({ id: name, book: name, sheet: null, name, file: new Blob([text]), language: "en", columnName: "", programme });
+    expect(await wash("good.csv", "Name,No\nada,1\nbob,2\n")).toMatchObject({ broken: [], missing: [], found: { above: 0, astray: { rows: 0 } }, hidden: [] });
+    const bad = await wash("bad.csv", "Members,,\nNo,Name,Town\n7,ada,Leeds\n7,,York, UK\n8,cy,Hull\n");
+    expect(bad).toMatchObject({ broken: [{ test: "filled", columns: ["Name"], count: 1 }, { test: "unique", columns: ["No"], count: 2 }], found: { heading: 2, above: 1, astray: { rows: 1, line: 4 } } });
+  });
+  it("keeps columns apart whose headings only look alike", async () => {
+    const machine = new Machine();
+    const add = (id: string, text: string) => machine.batch({ id, book: id, sheet: null, name: `${id}.csv`, file: new Blob([text]), language: "en", columnName: "", programme: makeProgramme("p", "", [], []) });
+    await add("a", "Item,Price €\nx,1\n");
+    await add("b", "item,Price $\ny,2\n");
+    const { file } = await machine.gather({ ids: ["a", "b"], options: { ...exportDefaults, mark: false }, source: null, name: "all" });
+    expect((await file.text()).split("\r\n")).toEqual(["Item,Price €,Price $", "x,1,", "y,,2"]);
   });
   it("loses no column when headings look alike", async () => {
     const machine = new Machine();

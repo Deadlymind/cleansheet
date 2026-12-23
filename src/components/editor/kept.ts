@@ -8,9 +8,13 @@ import type { SheetWork, Work } from "./work";
 export const widthKey = (sheet: string, column: string): string => `${sheet}\n${column}`;
 /** Widths that somebody has chosen, by `widthKey`. */
 export type Widths = Readonly<Partial<Record<string, number>>>;
+/** Goes up when the same file is read in another way than before. */
+export const readsNow = 2;
 /** Ticks in the list of findings that differ from the suggestion. */
 export type Marks = { readonly chosen: readonly string[]; readonly refused: readonly string[] };
 export type Kept = {
+  /** How this version reads files. Work without it comes from the first one. */
+  reads: typeof readsNow;
   name: string;
   size: number;
   /** The language the page had: it helped to find out how the text was saved. */
@@ -32,11 +36,14 @@ const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter
 
 function readReading(value: unknown): Reading {
   if (!isBag(value)) return {};
-  const { encoding, separator, heading } = value;
+  const { encoding, separator, cuts, heading, old } = value;
+  const isPlace = (place: unknown, most: number): place is number => typeof place === "number" && Number.isInteger(place) && place >= 0 && place <= most;
   return {
     ...(encodings.some(({ id }) => id === encoding) && { encoding: String(encoding) }),
     ...((separators as readonly unknown[]).includes(separator) && { separator: String(separator) }),
-    ...(typeof heading === "number" && Number.isInteger(heading) && heading >= 0 && heading <= 1000 && { heading }),
+    ...(Array.isArray(cuts) && cuts[0] === 0 && cuts.every((place, index) => isPlace(place, 10_000) && (index === 0 || place > cuts[index - 1])) && { cuts }),
+    ...(isPlace(heading, 1000) && { heading }),
+    ...(old === true && { old }),
   };
 }
 
@@ -52,13 +59,14 @@ function readOptions(value: unknown): Partial<ExportOptions> {
   };
 }
 
-function readWork(value: unknown): Work | null {
+function readWork(value: unknown, old: boolean): Work | null {
   if (!isBag(value) || typeof value.sheet !== "string" || !isBag(value.sheets)) return null;
   const sheets: Record<string, SheetWork> = {};
   for (const [name, sheet] of Object.entries(value.sheets)) {
     const steps = isBag(sheet) ? readSteps(sheet.steps) : null;
     if (!steps || !isBag(sheet)) return null;
-    sheets[name] = { reading: readReading(sheet.reading), steps };
+    // Steps count the rows of the file and compare its texts, so it has to be read as it was when they were made.
+    sheets[name] = { reading: { ...readReading(sheet.reading), ...(old && steps.length > 0 && { old }) }, steps };
   }
   return { sheet: value.sheet, sheets };
 }
@@ -66,10 +74,11 @@ function readWork(value: unknown): Work | null {
 /** The work from last time, or null when it is not what this version writes. */
 export function readKept(value: unknown): Kept | null {
   if (!isBag(value) || typeof value.name !== "string" || typeof value.size !== "number") return null;
-  const work = readWork(value.work);
+  const work = readWork(value.work, value.reads !== readsNow);
   if (!work) return null;
   const marks = isBag(value.marks) ? value.marks : {};
   return {
+    reads: readsNow,
     name: value.name,
     size: value.size,
     language: typeof value.language === "string" ? value.language : "en",

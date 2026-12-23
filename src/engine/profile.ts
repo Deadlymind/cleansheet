@@ -1,6 +1,6 @@
 /** What a column holds: its kind, how full it is, and how its values are spread. */
-import { agreedOrder, type DateEvidence, dayNumber, readDate, settle, weighDate } from "./dates";
-import { readNumber, toNumber } from "./numbers";
+import { dayNumber, daysOf, habitsOf, likelyDay, readDate } from "./dates";
+import { addUp, decimalIn, readNumber, toNumber } from "./numbers";
 import { isMarkedPhone, looksLikePhone } from "./phones";
 import { type Cells, countValues, isBlank } from "./table";
 
@@ -27,9 +27,13 @@ export type Profile = {
   ends: readonly [string, string] | null;
   /** From top to bottom, how much of each part of the column is filled: one entry for each row, or for each of 120 slices. */
   fill: readonly number[];
-  /** For numbers. */
+  /** For numbers. Null as well when they do not add up: some can be read in two ways, or they have different signs. */
   mean: number | null;
   sum: number | null;
+  /** For numbers: the sign before the decimals, when the clear ones show it. */
+  decimal: "." | "," | null;
+  /** Numbers and dates that can be read in two ways. The chart takes the usual one. */
+  open: number;
 };
 
 export const emailLike = /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@.,;<>()]{2,}$/;
@@ -158,7 +162,7 @@ export function profileOf(cells: Cells, heading = "", counts: ReadonlyMap<string
   }
   top.sort((a, b) => b.count - a.count);
   const { kind } = kindOf(counts, heading);
-  const base = { rows: cells.length, filled, distinct, kind, fill: fillOf(cells), mean: null, sum: null, ends: null } as const;
+  const base = { rows: cells.length, filled, distinct, kind, fill: fillOf(cells), mean: null, sum: null, decimal: null, open: 0, ends: null } as const;
   if (kind === "empty") return { ...base, fits: 0, chart: "values", bars: [], rest: 0, top: [], shapes: [], shapeCount: 0 };
 
   const byShape = new Map<string, { shape: string; count: number; example: string }>();
@@ -173,30 +177,34 @@ export function profileOf(cells: Cells, heading = "", counts: ReadonlyMap<string
 
   if (kind === "number") {
     const values: [number, number][] = [];
+    const decimal = decimalIn(counts);
+    let open = 0;
     for (const { value, count } of top) {
-      const number = toNumber(value);
-      if (number !== null) values.push([number, count]);
+      const number = toNumber(value, decimal ?? ".");
+      if (number === null) continue;
+      values.push([number, count]);
+      if (!decimal && readNumber(value)?.either) open += count;
     }
-    const fits = values.reduce((sum, [, count]) => sum + count, 0);
-    const total = values.reduce((sum, [value, count]) => sum + value * count, 0);
+    const { sum, cells: fits } = addUp(counts, decimal);
     const bars = numberBars(values);
     const low = values.reduce((least, [value]) => Math.min(least, value), Number.POSITIVE_INFINITY);
     const high = values.reduce((most, [value]) => Math.max(most, value), Number.NEGATIVE_INFINITY);
-    return { ...base, ...common, fits, chart: "range", bars, rest: filled - fits, ends: [short(low), short(high)], mean: total / fits, sum: total };
+    return { ...base, ...common, fits, chart: "range", bars, rest: filled - fits, ends: [short(low), short(high)], mean: sum === null ? null : sum / fits, sum, decimal, open };
   }
   if (kind === "date") {
-    const evidence: DateEvidence = { dayFirst: 0, monthFirst: 0 };
-    for (const { value, count } of top) weighDate(value, count, evidence);
-    const order = agreedOrder(evidence) ?? "day";
+    const habits = habitsOf(counts.keys());
     const values: [number, number][] = [];
+    let open = 0;
     for (const { value, count } of top) {
       const read = readDate(value, true);
-      if (read) values.push([dayNumber(settle(read, order)), count]);
+      if (!read) continue;
+      values.push([dayNumber(likelyDay(read, habits)), count]);
+      if (daysOf(read, habits, { order: "auto" }).length > 1) open += count;
     }
     const fits = values.reduce((sum, [, count]) => sum + count, 0);
     const bars = dateBars(values);
     const days = values.map(([day]) => day).sort((a, b) => a - b);
-    return { ...base, ...common, fits, chart: "range", bars, rest: filled - fits, ends: [iso(days[0]), iso(days[days.length - 1])] };
+    return { ...base, ...common, fits, chart: "range", bars, rest: filled - fits, ends: [iso(days[0]), iso(days[days.length - 1])], open };
   }
 
   const fitting = kind === "email" ? (value: string) => emailLike.test(value.trim()) : kind === "phone" ? looksLikePhone : kind === "code" ? (value: string) => codeLike.test(value.trim()) : null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookRows, endingFor, exportDefaults, fileFromClipboard, fromClipboard, sheetName, toBook, toClipboard, toFile, toJson, toText } from "./export";
+import { bookRows, endingFor, excelDay, exportDefaults, fileFromClipboard, fromClipboard, sheetName, toBook, toClipboard, toFile, toJson, toText } from "./export";
 import { openSource, readTable } from "./read";
 import { type Table, tableOf } from "./table";
 
@@ -35,6 +35,21 @@ describe("writing files", () => {
     expect(cut).toBe(2);
     const { table: back } = await readTable(await openSource("x.xlsx", bytes), "x", {}, String);
     expect(back.cells[0].map((text) => text.length)).toEqual([32_767, 5]);
+  });
+  it("writes a column of days as days that Excel can sort and add to", async () => {
+    // 45,943 is the 13th of October 2025 in Excel: 2025-01-01 is 45,658, and 285 days follow.
+    expect([excelDay("2025-01-01"), excelDay("2025-10-13"), excelDay("1900-03-01"), excelDay("1900-02-28"), excelDay("2025-02-30"), excelDay("13/10/2025"), excelDay("")]).toEqual([45_658, 45_943, 61, null, null, null, null]);
+    const days = tableOf(["Paid", "Due", "Born", "Nothing"], [["2025-10-13", "2025-10-13", "1899-12-31", ""], ["", "soon", "2001-02-03", ""]]);
+    const { bytes } = await toBook([{ name: "x", table: days }], true);
+    const XLSX = await import("xlsx");
+    const sheet = XLSX.read(bytes, { type: "array" }).Sheets.x;
+    expect([sheet.A2, sheet.B2, sheet.C3].map(({ t, v }) => [t, v])).toEqual([["n", 45_943], ["s", "2025-10-13"], ["s", "2001-02-03"]]);
+    expect(sheet.A2.w).toBe("2025-10-13");
+    // Read again, the text is the same as before, and without the option all of it stays text.
+    const { table: back } = await readTable(await openSource("x.xlsx", bytes), "x", {}, String);
+    expect(back.cells.slice(0, 3)).toEqual(days.cells.slice(0, 3));
+    const plain = XLSX.read((await toBook([{ name: "x", table: days }], false)).bytes, { type: "array" }).Sheets.x;
+    expect(plain.A2.t).toBe("s");
   });
   it("does not write a workbook that Excel cannot open", async () => {
     const size = bookRows + 1;

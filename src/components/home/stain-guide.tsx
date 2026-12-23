@@ -2,7 +2,8 @@
 import { type ReactNode, useDeferredValue, useId, useMemo, useState } from "react";
 import { Ring, Spaced } from "@/components/marks";
 import { CareSymbol, type SymbolName } from "@/components/symbols";
-import { asMerge, fillerWords } from "@/engine/findings";
+import { fillerWords } from "@/engine/fillers";
+import { asMerge } from "@/engine/findings";
 import { numberDefaults } from "@/engine/numbers";
 import { phoneDefaults } from "@/engine/phones";
 import { similarGroups } from "@/engine/similar";
@@ -26,7 +27,7 @@ const guide: readonly Dirt[] = [
   { symbol: "similar", name: "Odd spellings", about: "One town written in three ways. The most careful spelling wins.", cells: "New York\nnew york\nNew-York", job: (cells) => ({ kind: "merge", column: "c0", groups: asMerge(similarGroups(countValues(cells))), loose: true }) },
   { symbol: "phones", name: "Phone numbers", about: "Any shape goes in, one shape comes out. Leading zeros and country codes survive.", cells: "+44 (0)20 7946-0102", job: () => ({ kind: "phones", columns: ["c0"], ...phoneDefaults, home: "44" }) },
   { symbol: "dates", name: "Mixed dates", about: "Day first or month first is worked out from the whole column. If it cannot be known, you are asked.", cells: "3 Feb 2026\n02/27/2026", job: () => ({ kind: "dates", columns: ["c0"], order: "auto", format: "iso", language: "en", keepTime: true }) },
-  { symbol: "numbers", name: "Mixed numbers", about: "Points, commas, spaces and currency signs turn into numbers that can be added up.", cells: "1.234,50 €\n$1,200.75", job: () => ({ kind: "numbers", columns: ["c0"], ...numberDefaults }) },
+  { symbol: "numbers", name: "Mixed numbers", about: "Points, commas, spaces and currency signs turn into numbers that can be added up.", cells: "1.234,50 €\n1 200,75", job: () => ({ kind: "numbers", columns: ["c0"], ...numberDefaults }) },
   { symbol: "fillers", name: "Words for nothing", about: "N/A, null, a lonely dash. An empty cell says it better.", cells: "n/a\n--\n12", job: () => ({ kind: "fillers", columns: all, words: fillerWords }) },
   { symbol: "case", name: "Shouting and mumbling", about: "All capitals or none. Names keep their McAdam and O’Brien.", cells: "WREN ABERNATHY\no'brien", job: () => ({ kind: "case", columns: all, mode: "title", onlyFlat: true }) },
   { symbol: "doubles", name: "Duplicate rows", about: "The same row twice, even if one of them has other capitals or spaces.", cells: "Nell Fairweather\nnell  fairweather\nBea Okafor", job: () => ({ kind: "doubles", columns: all, ignoreCase: true, ignoreSpaces: true, keep: "first" }) },
@@ -93,7 +94,7 @@ export function StainGuide() {
       <div className="guide-in">
         <div className="guide-title">
           <h2>The stain guide</h2>
-          <p>Each cell on the left can be typed into. What comes out on the right is what the app would do with it.</p>
+          <p>You can type into every cell with a ring. The one next to it shows what the app would make of it.</p>
         </div>
         <ul className="guide-list">
           {guide.map((dirt, index) => (

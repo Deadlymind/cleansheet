@@ -1,7 +1,8 @@
 "use client";
-import { BookmarkPlus, X } from "lucide-react";
+import { BookmarkPlus, Check, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { countText, describe, stepLooks } from "@/components/steps/words";
+import { readingNotes } from "@/components/reading-notes";
+import { countText, describe, ruleText, stepLooks } from "@/components/steps/words";
 import { CareSymbol } from "@/components/symbols";
 import { fitProgramme, type Programme } from "@/engine/programme";
 import type { Step } from "@/engine/steps";
@@ -47,6 +48,9 @@ export function ProgrammePanel({ desk }: { desk: Desk }) {
 
   const findings = report?.findings ?? [];
   const stains = findings.reduce((sum, finding) => sum + finding.count, 0);
+  /** Cells that break one of the rules in the list. */
+  const broken = steps.reduce((sum, { id, kind }) => sum + (kind === "check" ? (desk.outcomeOf(id)?.unread ?? 0) : 0), 0);
+  const notes = shown ? readingNotes(shown.found, desk.reading) : [];
   const ticked = findings.some(desk.isTicked);
   const looking = !report || seen.looked < 1;
   const fitting = report && !steps.length ? saved.filter((one) => one.columns.length > 0 && !fitProgramme(one, { columns: report.columns }).missing.length).slice(0, 2) : [];
@@ -54,10 +58,22 @@ export function ProgrammePanel({ desk }: { desk: Desk }) {
     <>
       <PanelHead desk={desk} title={t("Wash programme")} take={desk.panel !== null} />
       <div ref={body} className="side-body">
-        <p className="stains" data-clean={(report && !stains) || undefined} data-user-content="" aria-live="polite">
-          {report ? (stains ? counted(stains, "{count} stain left", "{count} stains left") : t("All clean")) : t("Looking for stains…")}
+        <p className="stains" data-clean={(report && !stains && !broken) || undefined} data-user-content="" aria-live="polite">
+          {!report ? t("Looking for stains…") : stains ? counted(stains, "{count} stain left", "{count} stains left") : broken ? counted(broken, "{count} cell breaks a rule", "{count} cells break a rule") : t("All clean")}
         </p>
         <div className="looking" data-on={looking || undefined} style={vars({ "--share": seen.looked })} aria-hidden="true" />
+        {notes.length ? (
+          <div className="fitting">
+            <div data-user-content="">
+              {notes.map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+            </div>
+            <button type="button" className="small-button" onClick={() => desk.show({ kind: "reading" })} aria-label={`${t("Look")}: ${t("How this file is read")}`} data-user-content="">
+              {t("Look")}
+            </button>
+          </div>
+        ) : null}
         {fitting.map((programme) => (
           <div key={programme.id} className="fitting">
             <p data-user-content="">{t("Your programme “{name}” fits this file.", { name: programme.name })}</p>
@@ -105,6 +121,7 @@ function Done({ desk, step, index }: { desk: Desk; step: Step; index: number }) 
   const outcome = desk.outcomeOf(step.id);
   const off = desk.isOff(step);
   const name = t(stepLooks[step.kind].name);
+  const checks = step.kind === "check";
   const missing = outcome?.missing.length ? t("Not found: {names}", { names: outcome.missing.map(desk.nameAt(index)).join(", ") }) : null;
   const words = (
     <>
@@ -125,7 +142,9 @@ function Done({ desk, step, index }: { desk: Desk; step: Step; index: number }) 
       ) : (
         <span className="done-name">{words}</span>
       )}
-      <span className="done-count">{off ? t("off") : outcome ? countText(outcome.changed, outcome.unit) : ""}</span>
+      <span className="done-count" data-broken={(!off && checks && outcome?.unread) || undefined} title={!off && checks && outcome ? ruleText(outcome.unread) : undefined}>
+        {off ? t("off") : !outcome ? "" : !checks ? countText(outcome.changed, outcome.unit) : outcome.unread ? countText(outcome.unread, "cells") : <Check size={18} strokeWidth={2.6} role="img" aria-label={ruleText(0)} />}
+      </span>
       <button type="button" className="icon-button" aria-label={t("Remove {name}", { name })} title={t("Remove")} onClick={() => desk.remove(step.id)}>
         <X size={17} aria-hidden="true" />
       </button>

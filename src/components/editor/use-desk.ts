@@ -2,7 +2,8 @@
 /** What can be done with the open file, and what is on screen while it is done. The parts of the page get it as `desk`. */
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { faultText, tellCut } from "@/components/faults";
-import { countText, stepLooks } from "@/components/steps/words";
+import { readingNotes } from "@/components/reading-notes";
+import { countText, ruleText, stepLooks } from "@/components/steps/words";
 import { clip, endingFor, type ExportOptions, exportDefaults, fromClipboard, type Made, typeFor } from "@/engine/export";
 import type { Finding } from "@/engine/findings";
 import type { Programme } from "@/engine/programme";
@@ -20,7 +21,7 @@ import { at, type Box, boxOf, cellsIn, firstCell, fitting, type Selection, type 
 import { isReady, isTool, jobFor, kindsIn, type ToolKind } from "./tools/start-job";
 import type { OpenFile } from "./use-file";
 import { narrow } from "./use-media";
-import { addStep, isTouched, namesAlong, newId, removeStep, replaceStep, sheetOf, switchStep, withSheet, type Work } from "./work";
+import { addStep, checksLast, isTouched, lastDone, namesAlong, newId, removeStep, replaceStep, sheetOf, switchStep, withSheet, type Work } from "./work";
 
 export type Panel =
   | { kind: "programme" | "tools" | "reading" | "export" | "programmes" }
@@ -84,7 +85,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   }, [source, ask, token]);
 
   const openedColumns = shown?.opened.columns ?? noColumns;
-  const along = useMemo(() => namesAlong(openedColumns, steps), [openedColumns, steps]);
+  const along = useMemo(() => namesAlong(openedColumns, steps, shown?.columns), [openedColumns, steps, shown?.columns]);
   /** What a column is called before the step with this place in the list. */
   const nameAt = (step: number) => (id: string) => along[Math.min(step, along.length - 1)].get(id) ?? t("(missing)");
   const size = { rows: shown?.rows ?? 0, columns: shown?.columns.length ?? 0 };
@@ -154,7 +155,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   const applyTool = () => {
     if (!tool || !isReady(tool.step) || tooSlow) return;
     change((now) => (tool.change ? replaceStep(now, tool.step) : addStep(now, tool.step)));
-    tell(t(stepLooks[tool.step.kind].name), effect ? countText(effect.changed, effect.unit) : "");
+    tell(t(stepLooks[tool.step.kind].name), !effect ? "" : tool.step.kind === "check" ? ruleText(effect.unread) : countText(effect.changed, effect.unit));
     closePanel();
   };
 
@@ -172,7 +173,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   const upToDate = report !== null && report.version === shown?.version && seen.ask?.steps === steps;
   const fix = ({ job, count, unit }: Finding) => {
     // Twice the same click before the machine has answered is meant once.
-    if (job && (upToDate || JSON.stringify({ ...steps[steps.length - 1], id: "" }) !== JSON.stringify({ id: "", ...job }))) add(job, countText(count, unit));
+    if (job && (upToDate || JSON.stringify({ ...lastDone(steps), id: "" }) !== JSON.stringify({ id: "", ...job }))) add(job, countText(count, unit));
   };
   const isTicked = ({ id, job, ticked }: Finding) => job !== null && (file.marks.chosen.includes(id) || (ticked && !file.marks.refused.includes(id)));
   const tick = ({ id }: Finding, on: boolean) =>
@@ -184,7 +185,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     try {
       const made = await source.machine.call("wash", { ...file.marks, kinds: null, id: newId() });
       if (!made.length) return;
-      set((now) => (sheetOf(now).steps === start ? withSheet(now, { steps: [...start, ...made] }) : now));
+      set((now) => (sheetOf(now).steps === start ? withSheet(now, { steps: checksLast([...start, ...made]) }) : now));
       tell(t("Washed"), plural(made.length, "{count} step", "{count} steps"));
       // The button that was pressed is gone now. The keyboard goes on in the clean table.
       if (!isNarrow()) grid.current?.focus();
@@ -208,7 +209,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
 
   const runProgramme = async (programme: Programme) => {
     const { steps: made, missing } = await source.machine.call("fit", { programme, id: newId() });
-    change((now) => [...now, ...made]);
+    change((now) => checksLast([...now, ...made]));
     closePanel();
     tell(programme.name, plural(made.length, "{count} step", "{count} steps"));
     if (missing.length) toast.warning(t("Not found: {names}", { names: new Intl.ListFormat(locale(), { type: "unit" }).format(missing) }), { id: "missing", description: t("The steps for these columns did nothing.") });
@@ -368,6 +369,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
       ...stepsOf(sheet),
       names: steps.map(({ kind }) => t(stepLooks[kind].name)),
       headings: [t("Step"), t("Row"), t("Column"), t("Before"), t("After")],
+      read: { name: t("How this file is read"), notes: shown ? readingNotes(shown.found, reading) : [] },
       options: { ...options, kind: "csv", mark: true },
       name: base,
     });
@@ -433,8 +435,6 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     /** One that did not come to an end is tried once more: a copy of it is not known as slow. */
     toggle: (id: string) => change((now) => (now.some((step) => step.id === id && !step.off && seen.slow.includes(step)) ? now.map((step) => (step.id === id ? { ...step } : step)) : switchStep(now, id))),
     remove: (id: string) => change((now) => removeStep(now, id)),
-    /** Takes out every step after this one. */
-    keepUpTo: (id: string) => change((now) => now.slice(0, now.findIndex((step) => step.id === id) + 1)),
     restore: () => {
       set((now) => withSheet(now, { steps: [] }));
       tell(t("Restored the original data"));

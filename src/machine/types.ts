@@ -1,11 +1,13 @@
 /** What the page and the washing machine (the worker) say to each other. */
+import type { Read } from "@/engine/changes";
+import type { Day } from "@/engine/dates";
 import type { ExportOptions, Made } from "@/engine/export";
 import type { Finding, FindingKind } from "@/engine/findings";
 import type { ColumnKind, Profile } from "@/engine/profile";
 import type { Programme } from "@/engine/programme";
 import type { Found, Reading, ReadProblem } from "@/engine/read";
 import type { Group } from "@/engine/similar";
-import type { Job, Lookup, Outcome, Step } from "@/engine/steps";
+import type { CheckTest, Job, Lookup, Outcome, Step } from "@/engine/steps";
 import type { Column, Corner } from "@/engine/table";
 
 /** The table to show: a sheet, how to read it, and the steps to run over it. */
@@ -22,8 +24,8 @@ export type Ask = {
 
 export type Summary = Pick<Outcome, "unit" | "changed" | "doubtful" | "unread" | "missing" | "problem" | "learnt">;
 
-/** A value that can be read in two ways, or in none. */
-export type Doubt = { column: string; value: string; count: number };
+/** A value that can be read in two ways, or in none. `days` are the days it can stand for. */
+export type Doubt = { column: string; value: string; count: number; days?: readonly Day[] };
 
 /** The first rows of a file as they stand in it, to point at the headings. */
 export type Lines = readonly (readonly string[])[];
@@ -49,13 +51,13 @@ export type Shown = {
   /** What each step did. Null for a step that is switched off. */
   outcomes: readonly (Summary | null)[];
   /** `size` counts the rows before and after it. */
-  trial: (Summary & { size: { before: number; after: number }; doubts: readonly Doubt[]; unreadable: readonly Doubt[] }) | null;
+  trial: (Summary & { size: { before: number; after: number }; /** The most frequent ones of them. `doubtful` and `unread` count all. */ doubts: readonly Doubt[]; unreadable: readonly Doubt[] }) | null;
   found: Found;
   lines: Lines;
 };
 
 /** Why a cell has a stain. */
-export type Stain = "spaces" | "letters" | "spelling" | "lost" | "stray" | "doubtful" | "unread";
+export type Stain = "spaces" | "letters" | "spelling" | "lost" | "stray" | "doubtful" | "unread" | "broken";
 export type ShownRow = {
   /** The place of the row in the opened file. */
   id: number;
@@ -74,21 +76,29 @@ export type Report = { version: number; columns: readonly Column[]; profiles: re
 export type Washed = {
   /** Empty for a text file. */
   sheet: string;
-  /** All worksheets of its file that hold something. */
+  /** All worksheets of its file that hold something, and those of them that Excel does not show. */
   sheets: readonly string[];
+  hidden: readonly string[];
+  /** How it was read. */
+  found: Found;
   rows: { before: number; after: number };
   columns: { before: number; after: number };
   corner: { before: Corner; after: Corner };
   tally: readonly { kind: Job["kind"]; changed: number; unit: Outcome["unit"] }[];
   /** Headings the programme looked for in vain. */
   missing: readonly string[];
+  /** Rules of the programme that some cells do not keep, with the headings of their columns. */
+  broken: readonly { test: CheckTest; columns: readonly string[]; count: number }[];
 };
+
+/** A value without a partner in the second table, and the one there that is most likely meant. */
+export type Near = { from: string; to: string; count: number; /** Only the way of typing differs. */ sure: boolean };
 
 export type Fault = { problem: ReadProblem | "tooLarge" | "tooSlow" | "unexpected"; detail: string };
 
 /** Everything the page can ask for, with the answer it gets. */
 export type Calls = {
-  open: { in: { slot: Slot; name: string; file: Blob; language: string; columnName: string }; out: { sheets: readonly string[]; /** The first one that could be read. */ sheet: string } };
+  open: { in: { slot: Slot; name: string; file: Blob; language: string; columnName: string }; out: { sheets: readonly string[]; /** Those of them that Excel does not show. */ hidden: readonly string[]; /** The first one that could be read. */ sheet: string } };
   /** Null when a newer question came in while the file was still being read. */
   show: { in: Ask; out: Shown | null };
   rows: { in: { version: number; from: number; to: number }; out: readonly ShownRow[] | null };
@@ -106,9 +116,11 @@ export type Calls = {
   copy: { in: { from: number; to: number; columns: readonly string[]; headings: boolean }; out: string };
   export: { in: { sheets: readonly SheetSteps[]; options: ExportOptions; name: string }; out: Made };
   /** A list of everything the steps have done to one sheet. `names` and `headings` are in the visitor's language. */
-  changes: { in: SheetSteps & { names: readonly string[]; headings: readonly string[]; options: ExportOptions; name: string }; out: Made & { lines: number } };
+  changes: { in: SheetSteps & { names: readonly string[]; headings: readonly string[]; read: Read; options: ExportOptions; name: string }; out: Made & { lines: number } };
   peek: { in: { sheet: string; reading: Reading; column: string; at: number | null }; out: { columns: readonly (Column & { kind: ColumnKind; samples: readonly string[]; share: number })[]; rows: number } };
   lookup: { in: { sheet: string; reading: Reading; key: string; columns: readonly string[]; id: string; name: string }; out: Lookup };
+  /** Values of a column that the look-up table `id` does not have, but spells in another way. */
+  matches: { in: { column: string; at: number | null; id: string; loose: boolean }; out: readonly Near[] };
   /**
    * Washes one table of many. The clean one stays in the machine under `id` until it is forgotten.
    * `book` names the file, so that a workbook is not opened again for every worksheet. Without a `sheet` it takes the first.

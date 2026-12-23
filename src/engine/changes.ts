@@ -4,10 +4,14 @@ import { isBlank, placeOf, rowOf, type Table } from "./table";
 /** One step with the table before and after it. */
 export type Done = { name: string; before: Table; after: Table; /** 1 for each row that is gone after it. */ gone?: Uint8Array };
 
+/** What happened to the file before the first step: a sentence for each thing that was left out or named while it was read. */
+export type Read = { name: string; notes: readonly string[] };
+
 /** `headings` name the columns of the list: step, row, column, text before, text after. Rows are numbered as in the opened file. */
-export function listChanges(steps: readonly Done[], headings: readonly string[]): Table {
+export function listChanges(steps: readonly Done[], headings: readonly string[], read?: Read): Table {
   const cells: string[][] = [[], [], [], [], []];
   const add = (...line: readonly [step: string, row: string, column: string, before: string, after: string]) => line.forEach((text, place) => cells[place].push(text));
+  for (const note of read?.notes ?? []) add(read?.name ?? "", "", "", "", note);
   for (const { name, before, after, gone } of steps) {
     const start = cells[0].length;
     for (const [old, column] of before.columns.entries()) {

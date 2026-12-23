@@ -119,6 +119,25 @@ for (const [width, height] of [[1024, 768], [768, 1024], [360, 740]] as const) {
   });
 }
 
+test("has its buttons where the other apps have them", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const parts = { design: ".ld-design", language: ".ld-lang:not(.ld-design)", theme: '[aria-label="Change theme"]', menu: ".top-menu", loadout: ".k-loadout" };
+  /** The buttons that can be seen, from the name to the edge of the screen. */
+  const order = async () => {
+    const places = await Promise.all(Object.entries(parts).map(async ([name, part]) => ({ name, x: (await page.locator(`.top-tools ${part}`).boundingBox())?.x })));
+    return places.filter(({ x }) => x !== undefined).sort((one, other) => (one.x ?? 0) - (other.x ?? 0)).map(({ name }) => name);
+  };
+  expect(await order()).toEqual(["design", "language", "theme", "loadout"]);
+  await page.setViewportSize(sizes.phone);
+  expect(await order()).toEqual(["language", "theme", "menu", "loadout"]);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  const menu = page.getByRole("navigation", { name: "Main" });
+  await expect(menu.getByRole("link")).toHaveText(["Editor", "Many files", "FAQ", "Privacy", "Classic design"]);
+  await settle(page, 300);
+  await shoot(page, "home-phone-menu");
+});
+
 test("shows the way when a page does not exist", async ({ page }) => {
   for (const [theme, size] of [["light", sizes.desktop], ["dark", sizes.phone]] as const) {
     await page.setViewportSize(size);

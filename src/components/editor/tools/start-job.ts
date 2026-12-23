@@ -1,15 +1,15 @@
 /** What a tool starts with when it is opened: the columns and options that suit the table. */
-import { fillerWords } from "@/engine/findings";
-import { numberDefaults } from "@/engine/numbers";
-import { phoneDefaults } from "@/engine/phones";
 import { readDate } from "@/engine/dates";
+import { fillerWords } from "@/engine/fillers";
+import { numberDefaults, readNumber } from "@/engine/numbers";
+import { phoneDefaults } from "@/engine/phones";
 import type { ColumnKind } from "@/engine/profile";
 import type { FilterTest, Job, JobOf, StepKind } from "@/engine/steps";
 import type { Column } from "@/engine/table";
 import type { Report } from "@/machine/types";
 
 /** The steps that have a panel with options. The others are done with one click, or by hand in the table. */
-export const toolKinds = ["doubles", "filter", "sort", "layout", "split", "join", "lookup", "spaces", "letters", "fillers", "merge", "replace", "fill", "case", "phones", "dates", "numbers"] as const;
+export const toolKinds = ["doubles", "filter", "sort", "layout", "split", "join", "lookup", "spaces", "letters", "fillers", "merge", "replace", "fill", "case", "phones", "dates", "numbers", "check"] as const;
 export type ToolKind = (typeof toolKinds)[number];
 export const isTool = (kind: StepKind): kind is ToolKind => (toolKinds as readonly string[]).includes(kind);
 
@@ -67,19 +67,26 @@ export function jobFor(kind: ToolKind, { columns, report, language }: Scene, col
     }
     case "lookup":
       return { kind, column: column ?? columns[0]?.id ?? "", table: { id: "", name: "", key: "", keys: [], columns: [] }, loose: true, otherwise: "" };
+    case "check":
+      return { kind, columns: column === null ? [] : [column], test: "filled", values: [] };
   }
 }
 
 /** Conditions that compare with a day. */
 export const byDay: readonly FilterTest[] = ["notBefore", "before"];
+/** Conditions that compare with a number. */
+export const byNumber: readonly FilterTest[] = ["greaterThan", "lessThan"];
 /** Conditions that need nothing to compare with. */
 export const withoutValue: readonly FilterTest[] = ["isEmpty", "isNotEmpty"];
 
 /** Whether there is enough to try it out. */
 export function isReady(job: Job): boolean {
   switch (job.kind) {
-    case "case":
     case "phones":
+      return job.columns.length > 0 && (job.style !== "pattern" || Boolean(job.pattern?.includes("#")));
+    case "check":
+      return job.columns.length > 0 && (job.test !== "inList" || job.values.some((value) => value.trim() !== ""));
+    case "case":
     case "dates":
     case "numbers":
     case "fill":
@@ -93,7 +100,8 @@ export function isReady(job: Job): boolean {
       return job.columns.length > 0 && (job.find !== "" || (job.wholeCell && job.replace !== ""));
     case "filter":
       if (job.test === "inList") return job.values.length > 0;
-      return withoutValue.includes(job.test) || (byDay.includes(job.test) ? readDate(job.value) !== null : job.value !== "");
+      if (byDay.includes(job.test)) return readDate(job.value) !== null;
+      return withoutValue.includes(job.test) || (byNumber.includes(job.test) ? readNumber(job.value) !== null : job.value !== "");
     case "split":
       return job.by !== "" && job.names.some((name) => name.trim() !== "");
     case "lookup":

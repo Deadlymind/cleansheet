@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreedDecimal, numberDefaults, type NumberFormat, readNumber, toNumber, weighNumber, writeNumber } from "./numbers";
+import { addUp, decimalIn, numberDefaults, type NumberFormat, readNumber, toNumber, writeNumber } from "./numbers";
 
 const write = (value: string, format: Partial<NumberFormat> = {}, agreed: "." | "," | null = null): string | null => {
   const read = readNumber(value);
@@ -41,11 +41,7 @@ describe("reading numbers", () => {
     expect(write("1,234", { reading: "." })).toBe("1234");
   });
   it("learns the sign from the rest of the column", () => {
-    const sign = (values: string[]) => {
-      const evidence = { dot: 0, comma: 0 };
-      for (const value of values) weighNumber(value, 1, evidence);
-      return agreedDecimal(evidence);
-    };
+    const sign = (values: string[]) => decimalIn(values.map((value) => [value, 1]));
     expect(sign(["1,234", "12.5"])).toBe(".");
     expect(sign(["1.234", "12,5"])).toBe(",");
     expect(sign(["1.234.567"])).toBe(",");
@@ -68,10 +64,26 @@ describe("writing numbers", () => {
     expect(write("-$1,234.50", { units: true, thousands: "," })).toBe("-$1,234.50");
     expect(write("12,50 €", { units: true })).toBe("12.50 €");
   });
-  it("gives a value for sorting", () => {
-    expect(toNumber("1,234")).toBe(1234);
-    expect(toNumber("1.234")).toBe(1.234);
-    expect(toNumber("(5)")).toBe(-5);
-    expect(toNumber("text")).toBeNull();
+  it("gives a value for sorting and adding up, the way the column writes its numbers", () => {
+    expect(["1,234", "1.234", "12.5", "(5)", "1.5e3"].map((value) => toNumber(value, "."))).toEqual([1234, 1.234, 12.5, -5, 1500]);
+    expect(["1,234", "1.234", "12,5", "1.000.000", "1.234,56"].map((value) => toNumber(value, ","))).toEqual([1.234, 1234, 12.5, 1000000, 1234.56]);
+    // Nobody knows yet what 1,234 means here, while 12.5 is clear.
+    expect(["1,234", "1.234", "12.5", "text"].map((value) => toNumber(value, null))).toEqual([null, null, 12.5, null]);
+  });
+  it("adds up only what is clear and of one kind", () => {
+    const sum = (values: string[]) => {
+      const counts = values.map((value) => [value, 1] as const);
+      return addUp(counts, decimalIn(counts)).sum;
+    };
+    // By hand: 999.50 + 1234 + 2500 + 12.50 + 1000000
+    expect(sum(["999,50", "1.234", "2.500", "12,5", "1.000.000"])).toBe(1004746);
+    expect(sum(["$5", "7", "-$2.50", "n/a", ""])).toBe(9.5);
+    expect(sum(["10%", "2.5%"])).toBe(12.5);
+    expect([["$5", "€7"], ["10%", "7"], ["USD 5", "$7"], ["1,234", "5"], ["a", ""], []].map(sum)).toEqual([null, null, null, null, null, null]);
+  });
+  it("tells brackets from a minus", () => {
+    expect(readNumber("(212)")).toMatchObject({ minus: true, odd: true });
+    expect(readNumber("12-")).toMatchObject({ minus: true, odd: true });
+    expect(readNumber("-12")).toMatchObject({ minus: true, odd: false });
   });
 });

@@ -9,7 +9,7 @@ import { stainName } from "./finding-words";
 /** A column that is on screen. */
 export type Across = { id: string; place: number; width: number; numeric: boolean; crumpled: boolean; state: ShownColumn["state"] };
 
-const rings: Partial<Record<Stain, "ochre" | "red">> = { spaces: "ochre", spelling: "ochre", letters: "red", lost: "red", stray: "red", doubtful: "ochre", unread: "red" };
+const rings: Partial<Record<Stain, "ochre" | "red">> = { spaces: "ochre", spelling: "ochre", letters: "red", lost: "red", stray: "red", doubtful: "ochre", unread: "red", broken: "red" };
 /** Longer texts are cut before they reach the page: nobody can read them in a cell. */
 const longest = 400;
 

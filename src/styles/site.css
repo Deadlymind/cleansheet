@@ -91,12 +91,20 @@
 :root:not(.dark) .only-dark {
   display: none;
 }
-.top-menu {
+.top-menu,
+.top-pages .ld-design-row {
   display: none;
 }
 @media (max-width: 860px) {
   .top {
     gap: 6px;
+  }
+  /* The design has its place in the menu then, after the pages. */
+  .top-tools .ld-design {
+    display: none;
+  }
+  .top-pages .ld-design-row {
+    display: flex;
   }
   .top-menu {
     display: inline-grid;

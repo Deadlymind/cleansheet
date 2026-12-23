@@ -4,32 +4,75 @@ import { useState } from "react";
 import { dateExample } from "@/components/steps/words";
 import { type DateFormat, dateFormats } from "@/engine/dates";
 import type { NumberFormat } from "@/engine/numbers";
-import { readCodes } from "@/engine/phones";
+import { cleanPhone, looksLikePhone, phoneDefaults, type PhoneOptions, readCodes, usualPattern } from "@/engine/phones";
 import { locale, t } from "@/i18n";
+import { stageKey, useAnswer } from "../use-answer";
 import { Check, Choice, ColumnPicks, Radios, TextLine } from "./fields";
 import type { FormProps } from "./form-props";
-import { Left, twoDays } from "./left-alone";
+import { everyDay, Left } from "./left-alone";
 
 const digits = (text: string) => text.replace(/\D/g, "").slice(0, 4);
+const examples: Record<PhoneOptions["style"], string> = { world: "+12125550119", digits: "2125550119", pattern: "(212) 555-0119" };
+/** The number of a column that shows best what the options do: one from home that does not say so. */
+function typical(values: readonly string[], { home }: PhoneOptions): string {
+  const phones = values.filter(looksLikePhone);
+  const near = phones.filter((value) => home && cleanPhone(value, { ...phoneDefaults, home })?.startsWith(`+${home}`));
+  const bare = (value: string) => !/^\D*(?:\+|00)/.test(value);
+  return near.find(bare) ?? near[0] ?? phones.find(bare) ?? "";
+}
+/** Why a cell is left alone. */
+function reason(value: string, job: PhoneOptions): string {
+  if (!looksLikePhone(value)) return t("not a phone number");
+  if (cleanPhone(value, { ...job, style: "world" })) return t("has more or fewer digits than your shape");
+  return job.home ? t("not a whole number from +{code}", { code: job.home }) : t("does not say its country");
+}
 
 export function PhonesForm({ desk, job, set }: FormProps<"phones">) {
   // What is typed is kept as it is, commas and all. The job gets the codes that are in it.
   const [codes, setCodes] = useState(() => job.codes.map((code) => `+${code}`).join(", "));
   const [length, setLength] = useState(job.bareLength || 10);
+  const column = job.columns[0];
+  const { value: values } = useAnswer(`${stageKey(desk)} ${column}`, async () => (column === undefined ? [] : (await desk.source.machine.call("values", { column, search: "", at: desk.at })).values.map(([value]) => value)));
+  const example = typical(values ?? [], job);
+  /** What each way of writing starts with. At home nobody dials the code of the own country. */
+  const starts: Record<PhoneOptions["style"], PhoneOptions> = {
+    world: { ...job, style: "world" },
+    digits: { ...job, style: "digits", codes: job.codes.length || !job.home ? job.codes : [job.home] },
+    pattern: { ...job, style: "pattern", pattern: job.pattern ?? usualPattern(job.home) },
+  };
+  const written = (style: PhoneOptions["style"]) => (example && cleanPhone(example, starts[style])) || examples[style];
+  const setHome = (text: string) => {
+    const home = digits(text);
+    // A shape that nobody has changed goes with the country.
+    set({ ...job, home, ...(job.pattern === usualPattern(job.home) && { pattern: usualPattern(home) }) });
+  };
   return (
     <>
       <ColumnPicks legend="Phone columns" columns={desk.columns} kinds={desk.kinds} likely="phone" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
       <Radios
         legend="Write them"
         value={job.style}
-        onChange={(style) => set({ ...job, style })}
+        onChange={(style) => {
+          set({ ...job, ...starts[style] });
+          setCodes(starts[style].codes.map((code) => `+${code}`).join(", "));
+        }}
         options={[
-          { value: "world", label: "+12125550119", note: t("Works from every country.") },
-          { value: "digits", label: "2125550119", note: t("The way people dial at home.") },
+          { value: "world", label: written("world"), note: t("Works from every country.") },
+          { value: "digits", label: written("digits"), note: t("Only digits, the way people dial at home.") },
+          { value: "pattern", label: written("pattern"), note: t("In a shape of your own.") },
         ]}
       />
-      {job.style === "world" ? (
-        <TextLine label="Country code of numbers without one" value={job.home && `+${job.home}`} onChange={(home) => set({ ...job, home: digits(home) })} placeholder="+1" inputMode="tel" note="Without it, those numbers keep only their digits." />
+      {job.style === "pattern" ? (
+        <TextLine
+          label="Shape"
+          value={job.pattern ?? ""}
+          onChange={(pattern) => set({ ...job, pattern })}
+          note="Each # is a digit. Numbers from other countries are written with + and their code."
+          fault={job.pattern?.includes("#") ? undefined : "Put a # where a digit belongs."}
+        />
+      ) : null}
+      {job.style !== "digits" ? (
+        <TextLine label="Country code of numbers without one" value={job.home && `+${job.home}`} onChange={setHome} placeholder="+1" inputMode="tel" note="Without it, those numbers stay as they are." />
       ) : (
         <>
           <TextLine
@@ -71,12 +114,16 @@ export function PhonesForm({ desk, job, set }: FormProps<"phones">) {
       <Check checked={job.dropExtension} onChange={(dropExtension) => set({ ...job, dropExtension })} note="Otherwise they stay behind the number, as in 2125550119 ext 204.">
         Drop extensions
       </Check>
-      <Left title="Could not be read as a phone number" doubts={desk.effect?.unreadable} />
+      <Left desk={desk} kind="unreadable" title="These stay as they are">
+        {({ value }) => reason(value, job)}
+      </Left>
     </>
   );
 }
 
 export function DatesForm({ desk, job, set }: FormProps<"dates">) {
+  const { century = "auto" } = job;
+  const oldOrNew = desk.effect?.doubts.some(({ days }) => new Set(days?.map(({ year }) => year)).size > 1);
   return (
     <>
       <ColumnPicks legend="Date columns" columns={desk.columns} kinds={desk.kinds} likely="date" value={job.columns} onChange={(columns) => set({ ...job, columns: columns === "all" ? desk.columns.map(({ id }) => id) : columns })} />
@@ -95,10 +142,22 @@ export function DatesForm({ desk, job, set }: FormProps<"dates">) {
           { value: "month", label: t("Month first: 4 March") },
         ]}
       />
-      <Left title="These can be read in two ways" doubts={desk.effect?.doubts} tone="ochre">
-        {twoDays}
+      {oldOrNew || century !== "auto" ? (
+        <Radios
+          legend="What the year 45 means"
+          value={century}
+          onChange={(next) => set({ ...job, century: next })}
+          options={[
+            { value: "auto", label: t("What the other dates show") },
+            { value: "1900", label: "1945", note: t("Years of two digits lie between {from} and {to}.", { from: "1930", to: "2029" }) },
+            { value: "2000", label: "2045", note: t("Years of two digits lie between {from} and {to}.", { from: "1950", to: "2049" }) },
+          ]}
+        />
+      ) : null}
+      <Left desk={desk} kind="doubts" title="These can be read in more than one way">
+        {everyDay}
       </Left>
-      <Left title="Could not be read as a date" doubts={desk.effect?.unreadable} />
+      <Left desk={desk} kind="unreadable" title="Could not be read as a date" />
       <Check checked={job.keepTime} onChange={(keepTime) => set({ ...job, keepTime })}>
         Keep the time of day
       </Check>
@@ -148,8 +207,8 @@ export function NumbersForm({ desk, job, set }: FormProps<"numbers">) {
           { value: ",", label: t("A little more than one") },
         ]}
       />
-      <Left title="These can be read in two ways" doubts={desk.effect?.doubts} tone="ochre" />
-      <Left title="Could not be read as a number" doubts={desk.effect?.unreadable} />
+      <Left desk={desk} kind="doubts" title="These can be read in more than one way" />
+      <Left desk={desk} kind="unreadable" title="Could not be read as a number" />
       <Check checked={job.units} onChange={(units) => set({ ...job, units })} note="Without them, spreadsheets can calculate with the numbers.">
         Keep signs such as €, USD and %
       </Check>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanPhone, homeOf, looksLikePhone, phoneDefaults, readCodes } from "./phones";
+import { cleanPhone, homeOf, isMarkedPhone, looksLikePhone, phoneDefaults, readCodes, usualPattern } from "./phones";
 
 const world = (home: string) => (raw: string) => cleanPhone(raw, { ...phoneDefaults, home });
 const digits = (options = {}) => (raw: string) => cleanPhone(raw, { ...phoneDefaults, style: "digits", ...options });
@@ -44,7 +44,64 @@ describe("phone numbers as people dial them", () => {
     expect(digits(options)("1212555014")).toBe("1212555014");
   });
   it("never runs two numbers together", () => {
-    expect(digits()("020 7946 0123 / 07700 900123")).toBeNull();
+    for (const raw of ["020 7946 0123 / 07700 900123", "555-0101 / 555-0102", "555-0101/555-0102", "555-0101\n555-0102"]) expect(digits()(raw)).toBeNull();
+    expect(digits()("030 / 1234567")).toBe("0301234567");
+    expect(digits()("02151/123456")).toBe("02151123456");
+  });
+  it("leaves dates, amounts, cards and accounts alone", () => {
+    for (const raw of ["2026-03-04", "04/03/2026", "01.02.2026", "1234567.89", "1,234.50", "1.234.567", "4111 1111 1111 1111", "12345678901234567", "112"]) {
+      expect(digits()(raw)).toBeNull();
+      expect(world("1")(raw)).toBeNull();
+    }
+  });
+  it("keeps the zero in brackets when no country stands in front of it", () => {
+    expect(digits()("(0)30 1234567")).toBe("0301234567");
+    expect(digits()("+44 (0)20 7946 0102")).toBe("+442079460102");
+  });
+});
+
+describe("phone numbers of a country", () => {
+  // Worked out by hand from the length of a number in each country.
+  it.each([
+    ["47", "47 911 22 334", "+4791122334"],
+    ["55", "(55) 99123-4567", "+5555991234567"],
+    ["55", "55 11 91234-5678", "+5511912345678"],
+    ["48", "512 345 110", "+48512345110"],
+    ["49", "030 1234510", "+49301234510"],
+    ["39", "393 331 2345", "+393933312345"],
+    ["39", "39 06 6982 0123", "+390669820123"],
+    ["33", "33 1 23 45 67 89", "+33123456789"],
+    ["36", "06 30 123 4567", "+36301234567"],
+    ["7", "8 (912) 123-45-67", "+79121234567"],
+    ["91", "91 98765 43210", "+919876543210"],
+    ["44", "7911 123456", "+447911123456"],
+    ["225", "07 12 34 56 78", "+2250712345678"],
+  ])("+%s: %s is %s", (home, raw, number) => {
+    expect(world(home)(raw)).toBe(number);
+  });
+  it("leaves alone what can be read in two ways or is written like a number from elsewhere", () => {
+    // 49 30 1234567 may lack its plus, or the zero of an area code that begins with 4930.
+    expect(world("49")("49 30 1234567")).toBeNull();
+    expect(world("44")("(212) 555-0110")).toBeNull();
+    expect(world("34")("012 345 678")).toBeNull();
+    expect(world("54")("15 1234-5678")).toBeNull();
+  });
+});
+
+describe("phone numbers in a pattern", () => {
+  const pattern = (home: string, shape: string) => (raw: string) => cleanPhone(raw, { ...phoneDefaults, style: "pattern", home, pattern: shape });
+  it("puts each digit where the pattern has a sign for it", () => {
+    expect(["+1 212.555.0119", "2125550119", "1-212-555-0119", "212 555 0119 x5"].map(pattern("1", "(###) ###-####"))).toEqual(["(212) 555-0119", "(212) 555-0119", "(212) 555-0119", "(212) 555-0119 ext 5"]);
+    expect(pattern("33", "0# ## ## ## ##")("+33 1 23 45 67 89")).toBe("01 23 45 67 89");
+    // The zero may also have a sign of its own.
+    expect(pattern("33", "## ## ## ## ##")("+33 1 23 45 67 89")).toBe("01 23 45 67 89");
+    expect(pattern("44", "+44 #### ######")("07911 123456")).toBe("+44 7911 123456");
+  });
+  it("writes numbers from other countries for the whole world, and leaves alone what does not fit", () => {
+    expect(pattern("1", "(###) ###-####")("+44 20 7946 0102")).toBe("+442079460102");
+    expect(["555-0119", "ask Bob"].map(pattern("1", "(###) ###-####"))).toEqual([null, null]);
+    expect(pattern("", "(###) ###-####")("2125550119")).toBeNull();
+    for (const code of ["1", "33", "44", "49", "55"]) expect(usualPattern(code)).toMatch(/#/);
   });
 });
 
@@ -59,6 +116,21 @@ describe("columns of phone numbers", () => {
     expect(home(["020 7946 0123", "+44 20 7946 0958"])).toBe("44");
     expect(home(["98765 43210", "+91 98765 43211"])).toBe("91");
     expect(home(["(212) 555-0101", "212 555 0102"])).toBe("");
+  });
+  it("does not take article numbers and the numbers of books for phone numbers", () => {
+    for (const code of ["0010000", "978-3-16-148410-0", "123-45-6789", "12-345-678", "0010-003"]) expect(isMarkedPhone(code)).toBe(false);
+    for (const number of ["+49 30 1234567", "(212) 555-0143", "212-555-0143", "1-212-555-0143", "030 1234567", "01 23 45 67 89", "0211/998877"]) expect(isMarkedPhone(number)).toBe(true);
+  });
+  it("does not take the few numbers from abroad for those at home", () => {
+    const home = (values: string[]) => homeOf(values.map((value) => [value, 1]));
+    const many = (make: (end: number) => string) => Array.from({ length: 13 }, (_, index) => make(110 + index));
+    expect(home([...many((end) => `(212) 555-0${end}`), "+44 20 7946 0958"])).toEqual({ home: "", named: 1, open: 13 });
+    expect(home([...many((end) => `030 1234${end}`), "+43 1 2345678"])).toEqual({ home: "", named: 1, open: 13 });
+    expect(home([...many((end) => `512 345 ${end}`), "+49 30 1234567"])).toEqual({ home: "", named: 1, open: 13 });
+    expect(home([...many((end) => `(664) 634-1${end}`), "+1 212 555 0109"])).toEqual({ home: "", named: 1, open: 13 });
+    // One number of the same city is enough.
+    expect(home([...many((end) => `030 1234${end}`), "+49 30 123499"])).toEqual({ home: "49", named: 1, open: 13 });
+    expect(home([...many((end) => `(212) 555-0${end}`), "1-212-555-0109"])).toEqual({ home: "1", named: 1, open: 13 });
   });
   it("does not guess in a list from all over the world", () => {
     const home = (values: string[]) => homeOf(values.map((value) => [value, 1])).home;

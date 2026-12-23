@@ -1,51 +1,9 @@
 // The workspace: opening files, washing them, writing in the table, every tool, and what comes out.
-import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { apply, cell, file, headings, label, lines, looked, open, pets, saved, size, steps, table, tool, upload } from "./desk";
 import { copied, paste } from "./paste";
 import { overflow, settle, shoot, sizes, watch } from "./site";
-
-type Upload = { name: string; mimeType: string; buffer: Buffer };
-const file = (name: string, text: string | Buffer): Upload => ({ name, mimeType: "text/csv", buffer: typeof text === "string" ? Buffer.from(text) : text });
-const pets = file("pets.csv", "Name,Kind,Age\nMilo,cat,3\nRex,dog,5\nKiwi,bird,1\n");
-
-const table = (page: Page) => page.getByRole("grid", { name: "Table" });
-const label = (page: Page) => page.getByRole("complementary", { name: "Wash programme" });
-const steps = (page: Page) => label(page).getByRole("region", { name: "Steps done" });
-const size = (page: Page) => page.locator(".status-size");
-const cell = (page: Page, row: number, column: number) => page.locator(`[id$="-cell-${row}-${column}"] .grid-text`);
-const headings = (page: Page) => table(page).locator(".grid-name > span:first-child");
-
-const looked = (page: Page) => expect(label(page).getByText(/stains? left|All clean/)).toBeVisible({ timeout: 20_000 });
-async function open(page: Page, sample = "socks"): Promise<void> {
-  await page.goto(`/editor/?sample=${sample}`);
-  await looked(page);
-  await settle(page);
-}
-async function upload(page: Page, ...files: Upload[]): Promise<void> {
-  await page.goto("/editor/");
-  await looked(page);
-  await page.locator('input[type="file"]').first().setInputFiles(files);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(files[0].name, { timeout: 20_000 });
-  await looked(page);
-}
-/** Opens a tool from the bar above the table. */
-async function tool(page: Page, group: string, name: string): Promise<void> {
-  await page.getByRole("group", { name: "Tools" }).getByRole("button", { name: group }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
-  await expect(label(page).getByRole("heading", { level: 2, name })).toBeVisible();
-}
-/** The button that ends a tool has the name of the tool. */
-const apply = (page: Page, name: string) => label(page).getByRole("button", { name, exact: true }).click();
-async function saved(page: Page, press: () => Promise<void>): Promise<{ name: string; bytes: Buffer }> {
-  const [made] = await Promise.all([page.waitForEvent("download"), press()]);
-  return { name: made.suggestedFilename(), bytes: readFileSync(await made.path()) };
-}
-/** The clean file as lines, without the mark that Excel wants in front. */
-async function lines(page: Page): Promise<string[]> {
-  const { bytes } = await saved(page, () => page.keyboard.press("ControlOrMeta+s"));
-  return bytes.toString("utf8").replace(/^\ufeff/, "").split("\r\n");
-}
 
 test("washes a table with one button, and takes it back", async ({ page }) => {
   const problems = watch(page);
@@ -288,6 +246,7 @@ test("opens every tool", async ({ page }) => {
     ["Cells", "Fill empty cells", "Select at least one column."],
     ["Cells", "Clear words for nothing", "34 cells will change."],
     ["Cells", "Repair garbled letters", "3 cells will change."],
+    ["Cells", "Check cells", "Select at least one column."],
     ["Formats", "Clean phone numbers", "156 cells will change."],
     ["Formats", "Write dates one way", "132 cells will change."],
     ["Formats", "Write numbers one way", "29 cells will change."],

@@ -66,7 +66,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
           onChange={(kind) => set({ kind })}
           options={[
             { value: "csv", label: "CSV", note: t("Opens in every program") },
-            { value: "xlsx", label: "Excel", note: t("A workbook, with numbers as numbers") },
+            { value: "xlsx", label: "Excel", note: t("A workbook, with numbers and dates as such") },
             { value: "json", label: "JSON", note: t("For developers") },
           ]}
         />
@@ -77,10 +77,19 @@ export function ExportPanel({ desk }: { desk: Desk }) {
             <Check checked={options.mark} onChange={(mark) => set({ mark })} note="Makes accented characters display correctly when opened in Excel.">
               Excel-friendly UTF-8 (BOM)
             </Check>
+            <p className="side-note">When Excel opens a CSV, it drops leading zeros, plus signs and the last digits of long numbers, and it calculates cells that begin with “=”. The Excel format keeps them.</p>
           </>
         ) : (
-          <Check checked={options.numbers} onChange={(numbers) => set({ numbers })} note="Values with leading zeros, a “+” or more than 15 digits always stay text, so phone numbers and IDs are preserved.">
-            Store plain numbers as numbers
+          <Check
+            checked={options.numbers}
+            onChange={(numbers) => set({ numbers })}
+            note={
+              options.kind === "xlsx"
+                ? "Dates count when the whole column is written like 2026-12-31. Values with leading zeros, a “+” or more than 15 digits always stay text, so phone numbers and IDs are preserved."
+                : "Values with leading zeros, a “+” or more than 15 digits always stay text, so phone numbers and IDs are preserved."
+            }
+          >
+            {options.kind === "xlsx" ? "Store plain numbers as numbers and dates as dates" : "Store plain numbers as numbers"}
           </Check>
         )}
         {options.kind === "xlsx" && sheets > 1 ? (

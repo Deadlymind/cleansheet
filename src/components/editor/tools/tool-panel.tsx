@@ -1,18 +1,18 @@
 "use client";
-import { stepLooks } from "@/components/steps/words";
+import { ruleText, stepLooks } from "@/components/steps/words";
 import type { Step } from "@/engine/steps";
 import { t } from "@/i18n";
 import { amount, counted } from "@/lib/figures";
 import { useLocale } from "@/use-locale";
 import { PanelHead } from "../panel";
 import type { Desk } from "../use-desk";
-import { CaseForm, FillersForm, FillForm, LettersForm, ReplaceForm, SpacesForm } from "./cell-forms";
+import { CaseForm, CheckForm, FillersForm, FillForm, LettersForm, ReplaceForm, SpacesForm } from "./cell-forms";
 import { JoinForm, LayoutForm, SplitForm } from "./column-forms";
 import { DatesForm, NumbersForm, PhonesForm } from "./format-forms";
 import { LookupForm } from "./lookup-form";
 import { MergeForm } from "./merge-form";
 import { DoublesForm, FilterForm, SortForm } from "./row-forms";
-import { byDay, isReady } from "./start-job";
+import { byDay, byNumber, isReady } from "./start-job";
 
 /** The options of one tool. The table beside it shows what they would do. */
 function ToolForm({ desk, step }: { desk: Desk; step: Step }) {
@@ -51,6 +51,8 @@ function ToolForm({ desk, step }: { desk: Desk; step: Step }) {
       return <MergeForm desk={desk} job={step} set={desk.setJob} />;
     case "lookup":
       return <LookupForm desk={desk} job={step} set={desk.setJob} />;
+    case "check":
+      return <CheckForm desk={desk} job={step} set={desk.setJob} />;
     default:
       return null;
   }
@@ -62,9 +64,11 @@ function hint(step: Step): string {
     case "doubles":
       return t("Select at least one column to compare.");
     case "phones":
-      return t("Select at least one phone column.");
+      return step.columns.length ? t("Put a # where a digit belongs.") : t("Select at least one phone column.");
+    case "check":
+      return step.columns.length ? t("Type at least one allowed value.") : t("Select at least one column.");
     case "filter":
-      return step.test === "inList" ? t("Tick one or more values above.") : byDay.includes(step.test) ? t("Choose a day to compare with.") : t("Type a value to compare with.");
+      return step.test === "inList" ? t("Tick one or more values above.") : byDay.includes(step.test) ? t("Choose a day to compare with.") : byNumber.includes(step.test) ? t("Type a number to compare with.") : t("Type a value to compare with.");
     case "replace":
       return step.columns.length ? t("Type the text you want to find.") : t("Select at least one column.");
     case "merge":
@@ -84,7 +88,7 @@ function hint(step: Step): string {
 
 /** What the tool would do, counted on the whole table. */
 function effectText(step: Step, effect: NonNullable<Desk["effect"]>): string {
-  const { changed, size, problem, doubtful } = effect;
+  const { changed, size, problem, doubtful, unread } = effect;
   if (problem === "badPattern") return t("Invalid regular expression. Check the pattern and try again.");
   switch (step.kind) {
     case "filter":
@@ -95,6 +99,8 @@ function effectText(step: Step, effect: NonNullable<Desk["effect"]>): string {
       return changed ? counted(changed, "{count} row will move.", "{count} rows will move.") : t("The rows are in this order already.");
     case "layout":
       return changed ? counted(changed, "{count} column will change.", "{count} columns will change.") : t("Nothing has changed yet.");
+    case "check":
+      return ruleText(unread);
     case "split":
     case "join":
     case "lookup":
@@ -111,7 +117,9 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
   const name = t(look.name);
   const ready = isReady(step);
   const narrows = step.kind !== "sort" && step.kind !== "layout" && step.kind !== "split" && step.kind !== "join" && step.kind !== "lookup";
-  const nothing = desk.tooSlow || (effect !== null && effect.changed === 0);
+  // A check never changes anything. It is there for the files to come.
+  const checks = step.kind === "check";
+  const nothing = desk.tooSlow || (effect !== null && effect.changed === 0 && !checks);
   const text = !ready ? hint(step) : desk.tooSlow ? t("This pattern takes too long. Try a simpler one.") : effect ? effectText(step, effect) : t("Counting…");
   const leave = () => {
     desk.show(null);
@@ -136,7 +144,7 @@ export function ToolPanel({ desk, step, change }: { desk: Desk; step: Step; chan
         <p className="effect" role="status" data-nothing={!ready || nothing || undefined} data-old={(ready && !effect && !desk.tooSlow) || undefined} data-user-content="">
           {text}
         </p>
-        {narrows && ready && !nothing ? (
+        {narrows && ready && !nothing && (!checks || effect?.unread) ? (
           <button type="button" className="text-button" onClick={() => desk.setTouched(!desk.touched)}>
             {desk.touched ? "Show all rows" : step.kind === "filter" ? "Show the rows that go" : "Show them"}
           </button>

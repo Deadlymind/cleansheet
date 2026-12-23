@@ -13,6 +13,8 @@ export type NumberRead = {
   exponent: string;
   /** For 1,234 and 1.234: the only sign could group thousands or start the decimals. */
   either: "." | "," | null;
+  /** The minus is written as brackets or behind the number, as accountants do. An area code such as (212) looks the same. */
+  odd: boolean;
 };
 
 const symbols = "$€£¥₹₽₺₩₫฿₴₪₦₱¢";
@@ -35,10 +37,12 @@ export function readNumber(value: string): NumberRead | null {
   let text = value.trim();
   if (text === "" || text.length > 40 || !/\d/.test(text)) return null;
   let minus = false;
+  let odd = false;
   // Accountants put what is owed in brackets: (5.00), ($5.00) or $(5.00).
   const brackets = /^([^()\d]*)\(([^()]+)\)$/.exec(text);
   if (brackets) {
     minus = true;
+    odd = true;
     text = (brackets[1] + brackets[2]).trim();
   }
   const parts = /^([^\d.,+\-−]*)([+\-−]?)\s*([^\d.,+\-−]*)([\d.,][\d.,\s'’\u00a0\u2009\u202f]*?)(e[+-]?\d{1,3})?\s*([^\d.,]*?)(-?)$/i.exec(text);
@@ -48,6 +52,7 @@ export function readNumber(value: string): NumberRead | null {
   const after = back.trim();
   if (!isUnit(before) || !isUnit(after) || (before && after)) return null;
   if (sign === "-" || sign === "−" || last === "-") minus = true;
+  if (last === "-") odd = true;
 
   let core = digits.trim();
   // +4420… is a phone number.
@@ -55,7 +60,7 @@ export function readNumber(value: string): NumberRead | null {
   const finish = (whole: string, part: string | null, either: "." | "," | null): NumberRead | null => {
     // 00042 is a code, and more than fifteen digits are an account or a card.
     if ((whole.length > 1 && whole.startsWith("0")) || whole.length + (part?.length ?? 0) > 15) return null;
-    return { whole, part, minus, before, after, exponent, either };
+    return { whole, part, minus, before, after, exponent, either, odd };
   };
 
   if (/[\s'’]/.test(core)) {
@@ -101,9 +106,9 @@ export type NumberFormat = {
 
 export const numberDefaults: NumberFormat = { reading: "auto", decimal: ".", thousands: "", places: null, units: false };
 
-export type NumberEvidence = { dot: number; comma: number };
+type NumberEvidence = { dot: number; comma: number };
 /** Counts numbers that show which sign starts the decimals. */
-export function weighNumber(value: string, count: number, evidence: NumberEvidence): void {
+function weighNumber(value: string, count: number, evidence: NumberEvidence): void {
   const read = readNumber(value);
   if (!read || read.either) return;
   const text = value.replace(/[^\d.,]/g, "");
@@ -113,9 +118,15 @@ export function weighNumber(value: string, count: number, evidence: NumberEviden
   if (read.part === null ? commas > 1 : text.lastIndexOf(".") > text.lastIndexOf(",")) evidence.dot += count;
   else if (read.part === null ? dots > 1 : text.lastIndexOf(",") > text.lastIndexOf(".")) evidence.comma += count;
 }
-export function agreedDecimal({ dot, comma }: NumberEvidence): "." | "," | null {
+function agreedDecimal({ dot, comma }: NumberEvidence): "." | "," | null {
   if (dot && !comma) return ".";
   return comma && !dot ? "," : null;
+}
+/** Which sign starts the decimals in a column: the one that all its clear numbers agree on. */
+export function decimalIn(counts: Iterable<readonly [value: string, count: number]>): "." | "," | null {
+  const evidence: NumberEvidence = { dot: 0, comma: 0 };
+  for (const [value, count] of counts) weighNumber(value, count, evidence);
+  return agreedDecimal(evidence);
 }
 
 /** Rounds digits, halves away from zero, without leaving text. */
@@ -148,11 +159,36 @@ export function writeNumber(read: NumberRead, format: NumberFormat, agreed: "." 
   return text;
 }
 
-/** The value of a number for sorting, comparing and charts. A lone comma before three digits groups thousands here. */
-export function toNumber(value: string): number | null {
+/**
+ * The value of a number for sorting, comparing and adding up. `decimal` is what the column has shown to be the sign
+ * before the decimals. Without it 1,234 has no value: it may be a thousand or a little more than one.
+ */
+export function toNumber(value: string, decimal: "." | "," | null): number | null {
   const read = readNumber(value);
-  if (!read) return null;
-  const text = read.either === "," ? read.whole + read.part : `${read.whole}.${read.part || "0"}`;
-  const number = Number(text + read.exponent);
-  return Number.isFinite(number) ? (read.minus ? -number : number) : null;
+  if (!read || (read.either && !decimal)) return null;
+  const { whole, part, exponent, minus, either } = read;
+  const number = Number((either && either !== decimal ? `${whole}${part ?? ""}` : `${whole}.${part || "0"}`) + exponent);
+  return Number.isFinite(number) ? (minus ? -number : number) : null;
+}
+
+/** Numbers added up. `sum` is null when there is none, when one can be read in two ways, or when they do not belong together. */
+export type Total = { sum: number | null; cells: number };
+/** Dollars and euros do not add up, and neither do 10% and 7. A number without a sign counts as the same currency. */
+export function addUp(counts: Iterable<readonly [value: string, count: number]>, decimal: "." | "," | null): Total {
+  const units = new Set<string>();
+  let sum = 0;
+  let cells = 0;
+  let clear = true;
+  for (const [value, count] of counts) {
+    const read = readNumber(value);
+    if (!read) continue;
+    const number = toNumber(value, decimal);
+    units.add(read.before || read.after);
+    cells += count;
+    if (number === null) clear = false;
+    else sum += number * count;
+  }
+  const named = [...units].filter(Boolean);
+  const alike = named.length < 2 && !(units.has("") && (units.has("%") || units.has("‰")));
+  return { sum: cells && clear && alike ? sum : null, cells };
 }

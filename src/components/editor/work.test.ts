@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job, Step } from "@/engine/steps";
-import { addStep, isTouched, namesAlong, removeStep, replaceStep, sheetOf, startWork, switchStep, withSheet } from "./work";
+import { addStep, checksLast, isTouched, lastDone, namesAlong, removeStep, replaceStep, sheetOf, startWork, switchStep, withSheet } from "./work";
 
 const step = (id: string, job: Job): Step => ({ id, ...job });
 const edit = (id: string, row: number, value: string, column = "c0") => step(id, { kind: "edit", cells: [{ row, column, value }] });
@@ -27,6 +27,17 @@ describe("the work on a file", () => {
     steps = addStep(switchStep(steps, "f"), step("g", { kind: "rename", column: "c1", name: "Four" }));
     expect(steps.map(({ id }) => id)).toEqual(["a", "d", "f", "g"]);
   });
+  it("keeps checks behind everything that changes the table", () => {
+    const check = (id: string) => step(id, { kind: "check", columns: ["c0"], test: "filled", values: [] });
+    let steps = addStep([edit("a", 0, "x")], check("b"));
+    steps = addStep(steps, edit("c", 1, "y"));
+    steps = addStep(steps, step("d", { kind: "blankRows" }));
+    steps = addStep(steps, check("e"));
+    expect(steps.map(({ id }) => id)).toEqual(["a", "d", "b", "e"]);
+    expect(steps[0]).toMatchObject({ cells: [{ row: 0 }, { row: 1 }] });
+    expect(lastDone(steps)?.id).toBe("d");
+    expect(checksLast([check("x"), ...steps, edit("z", 4, "z")]).map(({ id }) => id)).toEqual(["a", "d", "z", "x", "b", "e"]);
+  });
   it("switches, replaces and removes steps", () => {
     const steps = [edit("a", 0, "x"), step("b", { kind: "blankRows" })];
     const off = switchStep(steps, "b");
@@ -49,5 +60,12 @@ describe("the work on a file", () => {
     expect(names[1].get("c1")).toBe("Straße");
     expect([names[2].get("b.1"), names[3].get("b.1")]).toEqual(["Last", "Surname"]);
     expect(names[4].get("c1")).toBe("Straße");
+  });
+  it("takes a heading from the table that only the cells below it explain", () => {
+    // Å with a space behind it is a sound letter in Norway, and what is left of a Š in Croatia.
+    const [garbled, mended] = ["Å\u00a0ifra", "Šifra"].map((name) => [{ id: "c0", name }]);
+    const steps = [step("a", { kind: "letters", columns: "all" })];
+    expect(namesAlong(garbled, steps, mended)[1].get("c0")).toBe("Šifra");
+    expect(namesAlong(garbled, steps, garbled)[1].get("c0")).toBe("Å\u00a0ifra");
   });
 });

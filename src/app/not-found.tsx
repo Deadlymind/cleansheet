@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Peg } from "@/components/line-parts";
+import { DesignSwitch } from "@/design/DesignSwitch";
 import { siteConfig } from "@/lib/site";
 import { LanguageMenu } from "./language";
 import "@/styles/lost.css";
@@ -36,6 +37,7 @@ export default function NotFound() {
         </Link>
       </div>
       <div className="ld-missing">
+        <DesignSwitch here="new" />
         <LanguageMenu />
       </div>
     </main>

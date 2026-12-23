@@ -9,12 +9,12 @@ import { hasLostLetters, mendLetters } from "@/engine/letters";
 import { type Profile, profileOf } from "@/engine/profile";
 import { fitProgramme } from "@/engine/programme";
 import { type Opened, openSource, ReadError, type Reading, readTable, type Source } from "@/engine/read";
-import { keyOf, similarGroups } from "@/engine/similar";
-import { trimSpaces } from "@/engine/spaces";
-import { findDoubles, type Lookup, type Outcome, run, type Step } from "@/engine/steps";
+import { closest, headingKey, similarGroups } from "@/engine/similar";
+import { strayOnly, trimSpaces } from "@/engine/spaces";
+import { evenKey, findDoubles, type Lookup, type Outcome, run, type Step } from "@/engine/steps";
 import { type Cells, cornerOf, countValues, isBlank, placeOf, type Table, uniqueNames } from "@/engine/table";
 import { type Entry, zip } from "@/engine/zip";
-import type { Ask, Call, Calls, Doubt, Fault, Report, SheetSteps, Shown, ShownColumn, ShownRow, Slot, Stain, Summary, Washed } from "./types";
+import type { Ask, Call, Calls, Doubt, Fault, Near, Report, SheetSteps, Shown, ShownColumn, ShownRow, Slot, Stain, Summary, Washed } from "./types";
 
 /** The table after a step, with the steps that were tried after it. */
 type Stage = { table: Table; outcome: Outcome | null; next: Map<string, Stage>; used: number };
@@ -56,7 +56,6 @@ async function firstOf<Value>(sheets: readonly string[], read: (sheet: string) =
 }
 
 const summary = ({ unit, changed, doubtful, unread, missing, problem, learnt }: Outcome): Summary => ({ unit, changed, doubtful, unread, missing, problem, learnt });
-const spaceOptions = { repeated: true, breaks: false, invisible: true };
 
 /** The rounds of a wash. After each one the table is looked at again, because clean cells show more. */
 const rounds: readonly (readonly FindingKind[])[] = [["letters", "spaces", "breaks", "fillers", "blankRows", "blankColumns"], ["phones", "dates", "numbers", "emails", "case"], ["similar"], ["doubles", "sameKey"]];
@@ -103,7 +102,7 @@ export class Machine {
     // The file that was open before stays until a table of the new one has been read.
     const { sheet } = await firstOf(sheets, (one) => this.read(opened, one, {}));
     if (this.turns.get(slot) === turn) this.files.set(slot, opened);
-    return { sheets, sheet };
+    return { sheets, hidden: source.kind === "book" ? source.hidden : [], sheet };
   }
 
   private read(from: Slot | OpenFile, sheet: string, reading: Reading): Promise<Ready> {
@@ -180,7 +179,10 @@ export class Machine {
     this.line = { first, steps: ask.steps };
     this.view = after?.outcome ? this.compare(version, before.table, after.outcome, ask) : this.plain(version, before.table, ask.search);
     const doubts = (kind: "doubtful" | "unread"): Doubt[] =>
-      [...(after?.outcome?.left ?? [])].flatMap(([column, left]) => [...left[kind]].slice(0, 60).map(([value, count]) => ({ column, value, count }))).sort((a, b) => b.count - a.count);
+      [...(after?.outcome?.left ?? [])]
+        .flatMap(([column, left]) => [...left[kind]].map(([value, count]) => ({ column, value, count, ...(kind === "doubtful" && left.days?.has(value) && { days: left.days.get(value) }) })))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 60);
     return {
       version,
       columns: this.view.columns,
@@ -213,19 +215,22 @@ export class Machine {
     const looked = this.looked.get(table.cells[place]);
     const stray = looked ? strayTest(looked.profile) : null;
     const spelled = this.spelled.get(table.columns[place].id);
+    const garbled = looked?.report.garbled;
     return (value) => {
       if (value === "") return undefined;
       if (hasLostLetters(value)) return "lost";
-      if (mendLetters(value) !== value) return "letters";
+      if (mendLetters(value, garbled) !== value) return "letters";
       if (stray?.(value)) return "stray";
-      if (trimSpaces(value, spaceOptions) !== value) return "spaces";
+      if (trimSpaces(value, strayOnly) !== value) return "spaces";
       return spelled?.has(value) ? "spelling" : undefined;
     };
   }
 
   /** The table before and after a trial in one view. */
-  private compare(version: number, before: Table, outcome: Outcome, { search, touched }: Ask): View {
+  private compare(version: number, before: Table, outcome: Outcome, { search, touched, trial }: Ask): View {
     const { table: after, gone, left } = outcome;
+    /** A check changes nothing. What it is about are the cells that break its rule. */
+    const checks = trial?.step?.kind === "check";
     const rowsStay = !gone && !outcome.moved;
     const base = gone ? before : after;
     const columns: ShownColumn[] = [];
@@ -238,7 +243,7 @@ export class Machine {
       sources.push({
         now: base === before && old >= 0 ? before.cells[old] : after.cells[place],
         was: rowsStay && old >= 0 && before.cells[old] !== after.cells[place] ? before.cells[old] : null,
-        stains: alone ? (value) => (alone.doubtful.has(value) ? "doubtful" : alone.unread.has(value) ? "unread" : undefined) : none,
+        stains: alone ? (value) => (alone.doubtful.has(value) ? "doubtful" : alone.unread.has(value) ? (checks ? "broken" : "unread") : undefined) : none,
       });
     });
     // Columns that go stay on screen, next to the neighbour they had.
@@ -251,11 +256,11 @@ export class Machine {
     let order: number[] | null = null;
     if (touched) {
       const changed = sources.filter(({ now, was }) => now && was);
-      const doubtful = sources.flatMap(({ now }, place) => {
-        const alone = left?.get(columns[place].id);
-        return now && alone?.doubtful.size ? [{ now, values: alone.doubtful }] : [];
+      const open = sources.flatMap(({ now }, place) => {
+        const values = left?.get(columns[place].id)?.[checks ? "unread" : "doubtful"];
+        return now && values?.size ? [{ now, values }] : [];
       });
-      order = base.rows.flatMap((_, row) => ((gone ? gone[row] : outcome.moved || changed.some(({ now, was }) => now?.[row] !== was?.[row]) || doubtful.some(({ now, values }) => values.has(now[row]))) ? [row] : []));
+      order = base.rows.flatMap((_, row) => ((gone ? gone[row] : outcome.moved || changed.some(({ now, was }) => now?.[row] !== was?.[row]) || open.some(({ now, values }) => values.has(now[row]))) ? [row] : []));
     }
     if (search) {
       const matches = this.matching(base.cells, search);
@@ -449,7 +454,7 @@ export class Machine {
     const table = this.tableAt(at);
     const counts = countValues(table.cells[placeOf(table, column)] ?? []);
     counts.delete("");
-    return similarGroups(counts).filter(({ spellings }) => new Set(spellings.map(({ value }) => trimSpaces(value, spaceOptions))).size > 1);
+    return similarGroups(counts).filter(({ spellings }) => new Set(spellings.map(({ value }) => trimSpaces(value, strayOnly))).size > 1);
   }
 
   copy({ from, to, columns, headings }: Calls["copy"]["in"]): string {
@@ -483,10 +488,10 @@ export class Machine {
   }
 
   /** Everything the steps have done to a sheet, as a table of its own. */
-  async changes({ names, headings, options, name, ...one }: Calls["changes"]["in"]): Promise<Calls["changes"]["out"]> {
+  async changes({ names, headings, read, options, name, ...one }: Calls["changes"]["in"]): Promise<Calls["changes"]["out"]> {
     const { first, done } = await this.stages(one);
     const list = done.map(({ step, stage }, index): Done => ({ name: names[one.steps.indexOf(step)], before: (done[index - 1]?.stage ?? first).table, after: stage.table, gone: stage.outcome?.gone }));
-    const table = listChanges(list, headings);
+    const table = listChanges(list, headings, read);
     return { ...(await toFile([{ name, table }], options)), lines: table.rows.length };
   }
 
@@ -495,7 +500,7 @@ export class Machine {
     const { table } = await this.read("second", sheet, reading);
     const first = this.tableAt(at);
     /** Every different value once: working out a key takes longer than finding out that it is known. */
-    const keysOf = (cells: Cells) => new Set([...new Set(cells)].filter((value) => !isBlank(value)).map(keyOf));
+    const keysOf = (cells: Cells) => new Set([...new Set(cells)].filter((value) => !isBlank(value)).map(evenKey));
     const own = keysOf(first.cells[placeOf(first, column)] ?? []);
     return {
       rows: table.rows.length,
@@ -518,6 +523,20 @@ export class Machine {
     return lookup;
   }
 
+  matches({ column, at, id, loose }: Calls["matches"]["in"]): readonly Near[] {
+    const table = this.tableAt(at);
+    const keys = this.lookups.get(id)?.keys ?? [];
+    const even = loose ? evenKey : (value: string) => value;
+    const known = new Set(keys.map(even));
+    const open = [...countValues(table.cells[placeOf(table, column)] ?? [])].filter(([value]) => !isBlank(value) && !known.has(even(value)));
+    const near = closest(open.map(([value]) => value), keys);
+    const found = open.flatMap(([from, count]) => {
+      const hit = near.get(from);
+      return hit ? [{ from, count, ...hit }] : [];
+    });
+    return found.sort((a, b) => b.count - a.count || a.from.localeCompare(b.from)).slice(0, 500);
+  }
+
   /** Washes one table of many, with a programme or with everything that is safe to do. */
   async batch({ id, book, sheet: wanted, name, file, language, columnName, programme }: Calls["batch"]["in"]): Promise<Washed> {
     const source = this.book?.id === book ? this.book.source : await openSource(name, new Uint8Array(await file.arrayBuffer()));
@@ -529,33 +548,36 @@ export class Machine {
     const opened = value.table;
     let table = opened;
     let outcomes: Outcome[];
-    let kinds: Step["kind"][];
+    let steps: readonly Step[];
     let missing: readonly string[] = [];
     if (programme) {
       const fitted = fitProgramme(programme, opened);
-      missing = fitted.missing;
-      outcomes = fitted.steps.map((step) => {
+      ({ steps, missing } = fitted);
+      outcomes = steps.map((step) => {
         const outcome = run(table, step);
         table = outcome.table;
         return outcome;
       });
-      kinds = fitted.steps.map(({ kind }) => kind);
-    } else {
-      const washed = await this.washed(opened, "b", ({ ticked }) => ticked);
-      ({ table, outcomes } = washed);
-      kinds = washed.steps.map(({ kind }) => kind);
-    }
+    } else ({ steps, table, outcomes } = await this.washed(opened, "b", ({ ticked }) => ticked));
     this.kept.set(id, { name, sheet: sheets.length > 1 ? sheet : "", table });
     const tally = new Map<Step["kind"], Washed["tally"][number]>();
-    outcomes.forEach(({ changed, unit }, index) => tally.set(kinds[index], { kind: kinds[index], changed: (tally.get(kinds[index])?.changed ?? 0) + changed, unit }));
+    outcomes.forEach(({ changed, unit }, index) => tally.set(steps[index].kind, { kind: steps[index].kind, changed: (tally.get(steps[index].kind)?.changed ?? 0) + changed, unit }));
+    const broken = steps.flatMap((step, index) => {
+      const { unread, left, table: seen } = outcomes[index];
+      const columns = [...(left ?? [])].flatMap(([id, { unread: values }]) => (values.size ? [seen.columns[placeOf(seen, id)].name] : []));
+      return step.kind === "check" && unread ? [{ test: step.test, columns, count: unread }] : [];
+    });
     return {
       sheet,
       sheets,
+      hidden: source.kind === "book" ? source.hidden : [],
+      found: value.found,
       rows: { before: opened.rows.length, after: table.rows.length },
       columns: { before: opened.columns.length, after: table.columns.length },
       corner: { before: cornerOf(opened), after: cornerOf(table) },
       tally: [...tally.values()].filter(({ changed }) => changed > 0),
       missing,
+      broken,
     };
   }
 
@@ -596,7 +618,7 @@ export class Machine {
     for (const { table } of kept) {
       const seen = new Map<string, number>();
       table.columns.forEach((column, place) => {
-        const key = keyOf(column.name) || column.name;
+        const key = headingKey(column.name) || column.name;
         // Two columns of one file never share a place, even when their headings look the same.
         const turn = (seen.get(key) ?? 0) + 1;
         seen.set(key, turn);

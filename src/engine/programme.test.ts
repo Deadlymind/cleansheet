@@ -31,6 +31,19 @@ describe("programmes", () => {
     expect(clean.columns.map(({ name }) => name)).toEqual(["PHONE", "Joined", "One", "Two", "Name"]);
     expect(rowsOf(clean)).toEqual([["+12125550199", "x", "LOS", "angeles", "Bo"]]);
   });
+  it("takes no other column for the one it knows", () => {
+    const columns = ["Price €", "Name", "E-mail", "Straße"].map((name, place) => ({ id: `p${place}`, name }));
+    const list = columns.map(({ id }, place): Step => ({ id: `s${place}`, kind: "case", columns: [id], mode: "upper", onlyFlat: false }));
+    const fit = (...names: string[]) => {
+      const { steps: fitted, missing } = fitProgramme({ columns, steps: list }, tableOf(names, []));
+      return { found: fitted.map((one) => (one.kind === "case" ? names[Number(one.columns[0].slice(1))] ?? null : null)), missing };
+    };
+    expect(fit("price €", " NAME", "Email", "Strasse")).toEqual({ found: ["price €", " NAME", "Email", "Strasse"], missing: [] });
+    expect(fit("Price $", "Name (2)", "Mail", "Street")).toEqual({ found: [null, null, null, null], missing: ["Price €", "Name", "E-mail", "Straße"] });
+    // Two columns could be the one. The one that is written just like it wins, and without it nobody guesses.
+    expect(fit("Price €", "Name", "e mail", "E-mail")).toMatchObject({ found: ["Price €", "Name", "E-mail", null] });
+    expect(fit("Price €", "Name", "Email", "Émail")).toMatchObject({ missing: ["E-mail", "Straße"] });
+  });
   it("takes along what the first file has taught it about dates and numbers", () => {
     const jobs: Job[] = [
       { kind: "dates", columns: ["c0"], order: "auto", format: "iso", language: "en", keepTime: true },
@@ -73,6 +86,24 @@ describe("programmes", () => {
     const made = makeProgramme("p", long, many, [{ id: "c0", name: long }]);
     expect(JSON.stringify(readSteps(many)) === JSON.stringify(many)).toBe(true);
     expect(openProgramme(writeProgramme(made))?.name === long).toBe(true);
+  });
+  it("reads what older versions have written, and what this one adds", () => {
+    const old: Step[] = [
+      { id: "a", kind: "phones", columns: ["c0"], style: "world", home: "1", codes: [], bareLength: 0, addZero: false, keepPlus: true, dropExtension: false },
+      { id: "b", kind: "dates", columns: ["c0"], order: "auto", format: "iso", language: "en", keepTime: true },
+      { id: "c", kind: "lookup", column: "c0", table: { id: "t", name: "b.csv", key: "Town", keys: ["Leeds"], columns: [{ name: "Region", values: ["North"] }] }, loose: true, otherwise: "" },
+    ];
+    const now: Step[] = [
+      { ...old[0], kind: "phones", style: "pattern", pattern: "(###) ###-####" } as Step,
+      { ...old[1], kind: "dates", century: "1900" } as Step,
+      { ...old[2], kind: "lookup", pairs: [{ from: "Leds", to: "Leeds" }] } as Step,
+      { id: "d", kind: "spaces", columns: ["c0"], ends: false, repeated: false, breaks: true, invisible: false },
+      { id: "e", kind: "check", columns: ["c0"], test: "inList", values: ["open", "closed"] },
+    ];
+    for (const list of [old, now]) expect(readSteps(JSON.parse(JSON.stringify(list)))).toEqual(list);
+    expect(openProgramme(writeProgramme(makeProgramme("p", "Rules", now, march.columns)))?.steps).toEqual(now);
+    for (const odd of [{ style: "roman" }, { pattern: 7 }]) expect(readSteps([{ ...old[0], ...odd }])).toBeNull();
+    expect(readSteps([{ ...now[4], test: "pretty" }])).toBeNull();
   });
   it("refuses files that are not a programme", () => {
     for (const text of ["", "{}", "[1]", '{"type":"cleansheet programme"}', '{"type":"cleansheet programme","id":"x","name":"y","columns":[],"steps":[{"id":"1","kind":"explode"}]}', '{"type":"cleansheet programme","id":"x","name":"y","columns":[],"steps":[{"id":"1","kind":"case","columns":"all","mode":"shout","onlyFlat":true}]}']) expect(openProgramme(text)).toBeNull();

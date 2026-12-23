@@ -238,6 +238,13 @@ button:is(.found-name, .done-name):hover strong {
   line-height: 1.3;
   text-overflow: ellipsis;
 }
+.side .found-list .found-example {
+  white-space: nowrap;
+}
+.found-example b {
+  color: var(--ink);
+  font-weight: 650;
+}
 .done {
   padding-top: 16px;
   border-top: 5px double var(--weave);
@@ -276,6 +283,14 @@ button:is(.found-name, .done-name):hover strong {
   color: var(--ink-2);
   font-size: 14px;
   text-align: end;
+}
+.done-count[data-broken] {
+  color: var(--red-ink);
+  font-weight: 700;
+}
+.done-count > svg {
+  display: block;
+  color: var(--mint-ink);
 }
 .done .icon-button {
   width: 30px;

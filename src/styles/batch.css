@@ -168,6 +168,16 @@
   color: var(--ochre-ink);
   font-weight: 650;
 }
+.hanging-broken,
+.batch-sum strong {
+  color: var(--red-ink);
+  font-weight: 650;
+}
+.hanging-note,
+.hanging-broken {
+  margin-top: 6px;
+  line-height: 1.32;
+}
 .hanging-buttons {
   position: absolute;
   inset-inline-end: 0;
@@ -249,6 +259,9 @@ body:has(.batch-out) {
 }
 .batch-sum {
   font-weight: 650;
+}
+.batch-sum strong {
+  display: block;
 }
 .batch-options {
   display: flex;

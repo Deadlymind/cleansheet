@@ -35,6 +35,26 @@ describe("cells", () => {
     const done = apply(table("A|B\nN/A|-\nnull|0\n n/a |No"), { kind: "fillers", ...all, words: ["n/a", "-", "null"] });
     expect(rowsOf(done.table)).toEqual([["", ""], ["", "0"], ["", "No"]]);
   });
+  it("does not take a name for a word for nothing", () => {
+    const from = tableOf(["Name"], [["Null"], ["NULL"], ["null"], ["Nan"], ["NaN"], ["Nil"], ["N/A"], ["N/A\u200b"]]);
+    const fillers = (words: string[]) => apply(from, { kind: "fillers", ...all, words }).table.cells[0];
+    expect(fillers(["null", "nan", "nil", "n/a"])).toEqual(["Null", "", "", "Nan", "", "Nil", "", ""]);
+    // Unless somebody has written it in the list like that.
+    expect(fillers(["Null"])).toEqual(["", "", "", "Nan", "NaN", "Nil", "N/A", "N/A\u200b"]);
+  });
+  it("keeps the zone and the fraction of a time, and the century of a birthday", () => {
+    const dates = (text: string) => apply(table(text), { kind: "dates", columns: ["c0"], order: "auto", format: "iso", language: "en", keepTime: true }).table.cells[0];
+    expect(dates("At\n2026-03-04T10:00:00Z\n2026-03-04T10:00:00.123+05:00\n4 Mar 2026 9:05")).toEqual(["2026-03-04 10:00:00Z", "2026-03-04 10:00:00.123+05:00", "2026-03-04 09:05"]);
+    expect(dates("Born\n13/05/45\n3 March 1961\n2/28/38\n9 June 1978")).toEqual(["1945-05-13", "1961-03-03", "1938-02-28", "1978-06-09"]);
+    expect(dates("Day\n12.31.2025\n01.02.2026")).toEqual(["2025-12-31", "2026-01-02"]);
+  });
+  it("asks for the century of a year that nothing shows", () => {
+    const from = table("Born\n13/05/45\n2024-02-03");
+    const job: Job = { kind: "dates", columns: ["c0"], order: "auto", format: "iso", language: "en", keepTime: true };
+    expect(apply(from, job)).toMatchObject({ changed: 0, doubtful: 1 });
+    expect(apply(from, { ...job, century: "1900" }).table.cells[0]).toEqual(["1945-05-13", "2024-02-03"]);
+    expect(apply(from, { ...job, century: "2000" }).table.cells[0]).toEqual(["2045-05-13", "2024-02-03"]);
+  });
   it("finds and replaces plain text, whole cells and patterns", () => {
     const from = tableOf(["A"], [["a.b a.b"], ["A.B"], [""], ["$1"]]);
     const replace = (more: Partial<Extract<Job, { kind: "replace" }>>) => apply(from, { kind: "replace", ...all, find: "", replace: "", matchCase: false, wholeCell: false, pattern: false, ...more });
@@ -104,9 +124,26 @@ describe("rows", () => {
     expect(filter({ value: "leeds", keep: false })).toEqual([1, 3]);
     expect(filter({ test: "inList", values: ["York", ""] })).toEqual([1, 3]);
     expect(filter({ column: "c1", test: "greaterThan", value: "79" })).toEqual([0, 1]);
-    expect(filter({ column: "c1", test: "lessThan", value: "80" })).toEqual([3]);
+    // 1,200 is more than 80, or a little more than one. Its row stays until somebody decides.
+    expect(filter({ column: "c1", test: "lessThan", value: "80" })).toEqual([0, 3]);
     expect(filter({ test: "isEmpty" })).toEqual([3]);
     expect(filter({ test: "startsWith", value: "le" })).toEqual([0, 2]);
+  });
+  it("compares numbers the way the column writes them", () => {
+    const german = table("Betrag\n999,50\n1.234\n2.500\n12,5\n1.000.000\nzehn\n");
+    const filter = (test: "greaterThan" | "lessThan", value: string, from = german, keep = true) => apply(from, { kind: "filter", column: "c0", test, value, values: [], matchCase: false, keep });
+    expect(filter("greaterThan", "1000").table.cells[0]).toEqual(["1.234", "2.500", "1.000.000"]);
+    // Whoever writes 1.234 for more than a thousand also types 1.000 for a thousand.
+    expect(filter("greaterThan", "1.000").table.cells[0]).toEqual(["1.234", "2.500", "1.000.000"]);
+    expect(filter("lessThan", "1.000,5").table.cells[0]).toEqual(["999,50", "12,5"]);
+    expect(filter("lessThan", "1000")).toMatchObject({ changed: 4, doubtful: 0, unread: 1 });
+    // Without a clear number in the column, 1.234 lies on both sides of 900 but not of 2000.
+    const open = table("Sum\n1.234\n950\n12");
+    expect(filter("greaterThan", "900", open)).toMatchObject({ changed: 1, doubtful: 1 });
+    expect(filter("greaterThan", "900", open).table.cells[0]).toEqual(["1.234", "950"]);
+    expect(filter("greaterThan", "900", open, false).table.cells[0]).toEqual(["1.234", "12"]);
+    expect(filter("greaterThan", "2000", open)).toMatchObject({ changed: 3, doubtful: 0 });
+    expect(filter("greaterThan", "many")).toMatchObject({ changed: 0, problem: "nothingToFind" });
   });
   it("filters by day, and lets rows stay whose date nobody can be sure about", () => {
     const from = table("Day\n2026-03-01\n03/04/2026\n12 March 2026\n05/01/2026\nsoon\n");
@@ -116,6 +153,8 @@ describe("rows", () => {
     expect(late.table.rows).toEqual([1, 2, 3]);
     expect(late).toMatchObject({ changed: 2, doubtful: 2, unread: 1 });
     expect([...(late.left?.get("c0")?.doubtful.keys() ?? [])]).toEqual(["03/04/2026", "05/01/2026"]);
+    // Both days it can stand for, so that somebody can choose.
+    expect(late.left?.get("c0")?.days?.get("03/04/2026")?.map(({ month, day }) => [day, month])).toEqual([[3, 4], [4, 3]]);
     expect(filter("notBefore", "2026-03-10", false).table.rows).toEqual([0, 1, 3, 4]);
     // From the 1st of June on neither of them is in doubt.
     expect(filter("before", "2026-06-01")).toMatchObject({ changed: 1, doubtful: 0 });
@@ -130,6 +169,25 @@ describe("rows", () => {
     const sort = (down: boolean) => apply(from, { kind: "sort", by: [{ column: "c0", down }] }).table.cells[0];
     expect(sort(false)).toEqual(["80", "1,200", "item 2", "item 10", "Zoë", "zoe", ""]);
     expect(sort(true)).toEqual(["Zoë", "zoe", "item 10", "item 2", "1,200", "80", ""]);
+  });
+  it("sorts numbers the way the column writes them", () => {
+    const sort = (text: string) => apply(table(text), { kind: "sort", by: [{ column: "c0", down: false }] });
+    expect(sort("Betrag\n999,50\n1.234\n2.500\n12,5\n1.000.000").table.cells[0]).toEqual(["12,5", "999,50", "1.234", "2.500", "1.000.000"]);
+    expect(sort("Sum\n999.50\n1,234\n2.500\n12.5").table.cells[0]).toEqual(["2.500", "12.5", "999.50", "1,234"]);
+  });
+  it("names the values whose place it had to guess", () => {
+    const sort = (text: string) => apply(table(text), { kind: "sort", by: [{ column: "c0", down: false }] });
+    const dates = sort("Day\n03/04/2026\n2026-01-02\n4 May 2026");
+    expect(dates).toMatchObject({ doubtful: 1 });
+    expect([...(dates.left?.get("c0")?.doubtful ?? [])]).toEqual([["03/04/2026", 1]]);
+    expect(sort("Day\n03/04/2026\n2026-01-02\n25/05/2026")).toMatchObject({ doubtful: 0 });
+    expect(sort("Sum\n1.234\n900\n1.234")).toMatchObject({ doubtful: 2 });
+    // A section number between headings is nobody's sum.
+    expect(sort("Part\n1.234\nIntro\nEnd\nNotes")).toMatchObject({ doubtful: 0 });
+  });
+  it("sorts by the time of day in every zone", () => {
+    const from = table("At\n2026-03-04T10:00:00Z\n2026-03-04T10:00:00+05:00\n2026-03-04T09:59:59.5Z");
+    expect(apply(from, { kind: "sort", by: [{ column: "c0", down: false }] }).table.rows).toEqual([1, 2, 0]);
   });
   it("sorts dates by day and by more than one column", () => {
     const from = table("Town|Day\nYork|3 Mar 2026\nLeeds|2026-01-02\nYork|01/02/2025");
@@ -171,12 +229,52 @@ describe("columns", () => {
     expect(done.table.cells[2]).toEqual(["West", "?"]);
     expect(done).toMatchObject({ unread: 1, doubtful: 1 });
   });
+  it("looks up spellings that somebody has matched", () => {
+    const second = { id: "t", name: "regions.csv", key: "town", keys: ["Leeds", "York"], columns: [{ name: "Region", values: ["West", "North"] }] };
+    const towns = table("Town\nLeeds\nLeads\nyorck\nHull");
+    const job: Job = { kind: "lookup", column: "c0", table: second, loose: true, otherwise: "" };
+    expect(apply(towns, job)).toMatchObject({ unread: 3 });
+    const done = apply(towns, { ...job, pairs: [{ from: "Leads", to: "Leeds" }, { from: "Yorck", to: "york" }, { from: "Hull", to: "gone" }] });
+    expect(done.table.cells[1]).toEqual(["West", "West", "North", ""]);
+    expect(done).toMatchObject({ unread: 1 });
+  });
   it("arranges, renames and moves", () => {
     const layout = apply(from, { kind: "layout", columns: [{ id: "c2", name: "Postcode" }, { id: "c0", name: "Town" }], dropped: ["c3"] });
     expect(names(layout)).toEqual(["Postcode", "Town", "Town (2)"]);
     expect(names(apply(from, { kind: "rename", column: "c0", name: "town" }))).toEqual(["town (2)", "Town", "Zip", "Empty"]);
     expect(names(apply(from, { kind: "move", column: "c0", to: 2 }))).toEqual(["Town", "Zip", "Name", "Empty"]);
     expect(apply(from, { kind: "move", column: "c0", to: 0 }).changed).toBe(0);
+  });
+});
+
+describe("checks", () => {
+  const from = tableOf(
+    ["Mail", "Age", "State", "Day"],
+    [
+      ["ada@example.org", "36", "open", "2026-03-04"],
+      ["ADA@example.org ", "n/a", "Open", "31/02/2026"],
+      ["bob@", "", "closed ", "soon"],
+      ["", "41", "lost", ""],
+    ],
+  );
+  const check = (column: string, test: Extract<Job, { kind: "check" }>["test"], values: string[] = []) => apply(from, { kind: "check", columns: [column], test, values });
+  const broken = (column: string, test: Extract<Job, { kind: "check" }>["test"], values?: string[]) => [...(check(column, test, values).left?.get(column)?.unread.keys() ?? [])];
+  it("counts the cells that break a rule and changes nothing", () => {
+    const done = check("c0", "filled");
+    expect(done).toMatchObject({ changed: 0, unread: 1, unit: "cells" });
+    expect(done.table).toBe(from);
+  });
+  it("knows six rules", () => {
+    expect(broken("c0", "filled")).toEqual([""]);
+    expect(broken("c0", "unique")).toEqual(["ada@example.org", "ADA@example.org "]);
+    expect(broken("c0", "email")).toEqual(["bob@"]);
+    expect(broken("c1", "number")).toEqual(["n/a"]);
+    expect(broken("c2", "inList", ["open", " closed"])).toEqual(["Open", "lost"]);
+    // February has no 31st day.
+    expect(broken("c3", "date")).toEqual(["31/02/2026", "soon"]);
+  });
+  it("says when the column is not there", () => {
+    expect(check("c9", "filled")).toMatchObject({ unread: 0, missing: ["c9"], problem: "noColumn" });
   });
 });
 
