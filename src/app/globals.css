@@ -151,3 +151,21 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* The sample table on the home page has longer headings in other languages, and they stay whole on a phone. */
+@media (max-width: 400px) {
+  html:not([lang="en"]) table.table-fixed :is(th, td) {
+    padding-inline: 6px;
+  }
+  html:not([lang="en"]) table.table-fixed th {
+    font-size: 11px;
+  }
+}
+@media (max-width: 345px) {
+  html:not([lang="en"]) table.table-fixed :is(th, td) {
+    padding-inline: 4px;
+  }
+  html:not([lang="en"]) table.table-fixed th {
+    font-size: 10.5px;
+  }
+}
