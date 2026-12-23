@@ -27,9 +27,13 @@ Dirty tables go in, clean sheets come out. CleanSheet opens a CSV or Excel file,
 
 Light and dark, 20 languages, right to left where it belongs, and it works offline once it has been opened.
 
+## Two designs
+
+Two designs of this app live at the same address: the classic one, which visitors see first, and this new one. The button in the header changes between them, and a cookie remembers the choice. The branch `new-design` holds the finished state of the new design, [`main`](https://github.com/Deadlymind/cleansheet/tree/main) the classic one. `.github/workflows/publish.yml` on `main` builds both and publishes them together, and `src/design/` explains how the change works. The classic design keeps no tables, so when one is open there, the button opens this design in a new tab.
+
 ## Privacy
 
-Files are read, washed and written on the visitor's device. The open table, the steps and the programmes are kept in this browser's storage so that closing the tab loses nothing, and can be cleared on the privacy page. Nothing is sent anywhere.
+Files are read, washed and written on the visitor's device. The open table, the steps and the programmes are kept in this browser's storage so that closing the tab loses nothing, and can be cleared on the privacy page. The one cookie there is remembers the design if you change it. Nothing is sent anywhere.
 
 ## How it is built
 
@@ -50,6 +54,7 @@ src/engine       the table, all steps, findings, reading and writing files
 src/machine      the web worker and the client that talks to it
 src/components   home page, workspace (editor), many files (batch), marks and symbols
 src/kit          shared by all Loadout apps: files in and out, commands, history, drafts, offline
+src/design       the button that changes the design
 e2e              browser tests
 ```
 

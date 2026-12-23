@@ -95,6 +95,20 @@
 .top-pages .ld-design-row {
   display: none;
 }
+/* In other languages the names of the pages are longer. They break between words only, and in some they take their room from the gaps. */
+@media (min-width: 861px) {
+  html:not([lang="en"]) .top:has(.ld-lang) .top-pages a {
+    overflow-wrap: normal;
+  }
+}
+@media (min-width: 861px) and (max-width: 1180px) {
+  .top:is(:lang(es), :lang(pt), :lang(ru), :lang(uk), :lang(vi)) {
+    column-gap: 12px;
+  }
+  .top:is(:lang(es), :lang(pt), :lang(ru), :lang(uk), :lang(vi)) .top-pages {
+    column-gap: 0;
+  }
+}
 @media (max-width: 860px) {
   .top {
     gap: 6px;
