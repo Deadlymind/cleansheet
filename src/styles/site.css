@@ -61,6 +61,7 @@
 .top-tools {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 4px;
   margin-inline-start: auto;
 }
@@ -117,6 +118,11 @@
   }
   .top:is(:lang(es), :lang(pt), :lang(ru), :lang(uk), :lang(vi)) .top-pages {
     column-gap: 0;
+  }
+}
+@media (min-width: 861px) and (max-width: 920px) {
+  .top:is(:lang(ru), :lang(uk)) .top-tools {
+    gap: 0;
   }
 }
 @media (max-width: 860px) {

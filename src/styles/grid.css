@@ -513,3 +513,8 @@
     margin-inline-end: -4px;
   }
 }
+
+/* A peg or a menu that is reached with the Tab key comes to rest beside the pulleys and the row numbers, not under them. */
+.grid {
+  scroll-padding-inline: 72px 30px;
+}
