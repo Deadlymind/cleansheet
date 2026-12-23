@@ -89,7 +89,7 @@ test("reads thousands with a point the way the whole column writes them", async 
   await page.keyboard.press("Shift+ArrowDown");
   await expect(page.locator(".status-cell")).toContainText("Sum 2,150");
   await label(page).getByRole("button", { name: /^Fix: Mixed numbers/ }).click();
-  expect(await lines(page)).toEqual(["Posten,Betrag", "Miete,1200", "Strom,950", "Reise,12.5", "Lohn,2500"]);
+  expect(await lines(page)).toEqual(["Posten;Betrag", "Miete;1200", "Strom;950", "Reise;12.5", "Lohn;2500"]);
 });
 
 test("asks for the country of phone numbers, and writes them in a shape of one's own", async ({ page }) => {
@@ -138,7 +138,7 @@ test("counts the cells that break a rule, here and in the next files", async ({ 
   await apply(page, "Check cells");
   await expect(label(page).getByText("1 cell breaks a rule")).toBeVisible();
   // Mended by hand, the rule holds. It stays the last step.
-  await cell(page, 1, 1).click();
+  await page.locator('[id$="-cell-1-1"]').click();
   await page.keyboard.type("bo@example.org");
   await page.keyboard.press("Enter");
   await expect(label(page).getByText("All clean")).toBeVisible();

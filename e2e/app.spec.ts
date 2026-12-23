@@ -610,7 +610,7 @@ test.describe("on a phone", () => {
     await expect(size(page)).toContainText("145 rows");
     await settle(page, 400);
     await shoot(page, "app-phone-washed");
-    await label(page).getByRole("button", { name: "Close" }).tap();
+    await label(page).getByRole("button", { name: "Close", exact: true }).tap();
     await expect(label(page)).toBeHidden();
     // One tap selects, a second one opens the cell.
     await cell(page, 1, 0).tap();

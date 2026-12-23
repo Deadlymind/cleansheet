@@ -121,7 +121,8 @@
     background: var(--linen);
     border: 1.5px solid var(--line-strong);
   }
-  .top-pages a {
+  /* One step more weight than the small letters of language.css, which are for a row of pages on a tablet. */
+  .top .top-pages a {
     min-height: 52px;
     font-size: 18px;
   }

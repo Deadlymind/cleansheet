@@ -22,7 +22,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Which file formats are supported?",
-    a: "You can open CSV, TSV and TXT files (comma, semicolon, tab or pipe delimited, detected automatically) and Excel workbooks in .xlsx, .xlsm, .xls and .ods format, or paste the cells you have copied in a spreadsheet. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
+    a: "You can open CSV, TSV and TXT files and Excel workbooks in .xlsx, .xlsm, .xls and .ods format. The app finds out by itself whether commas, semicolons, tabs, pipes or fixed widths separate the columns. You can also paste the cells you have copied in a spreadsheet. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
     symbol: "columns",
   },
   {
@@ -32,7 +32,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Can I clean many files at once?",
-    a: "Yes. Save your steps as a programme, open Many files and drop the tables in. Each one gets the same steps, and so does every worksheet of a workbook. You download them one by one, as a ZIP or as one table.",
+    a: "Yes. Save your steps as a programme, open Many files and drop the tables in. Each one gets the same steps, and so does every worksheet of a workbook. You download them one by one, as a ZIP or as one table. With a rule among the steps, such as no empty cells, every file tells you how many cells break it.",
     symbol: "join",
   },
   {
@@ -42,7 +42,7 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "How does phone number cleaning work?",
-    a: "Every number gets the same shape: the international one, like +12125550119, or plain digits without the country codes you list. Numbers that do not name their country follow the rest of the column. What cannot be a phone number stays as it is.",
+    a: "Every number gets the same shape: the international one, like +12125550119, plain digits, or a shape of your own, like (212) 555-0119. A number without a country code gets one only when the rest of the column shows where it is from, or when you name the country. What cannot be a phone number stays as it is.",
     symbol: "phones",
   },
   {
