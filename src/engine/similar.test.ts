@@ -46,7 +46,8 @@ describe("spellings that somebody has to look at", () => {
     expect(offered({ "John Paul Smith": 3, "Smith, John Paul": 1 })).toEqual([["Smith, John Paul", "John Paul Smith"]]);
     expect(offered({ "Smith, John Paul": 3, "John Paul Smith": 1 })).toEqual([["John Paul Smith", "Smith, John Paul"]]);
     expect(offered({ "COVID-19": 4, "Covid 19": 1 })).toEqual([["Covid 19", "COVID-19"]]);
-    for (const pair of [{ Müller: 3, Muller: 2 }, { "New York": 3, Newyork: 1 }, { "James Henry": 3, "Henry James": 1 }, { "COVID-19": 4, "Covid 19": 1 }]) expect(sure(pair)).toEqual([]);
+    const pairs: readonly Record<string, number>[] = [{ Müller: 3, Muller: 2 }, { "New York": 3, Newyork: 1 }, { "James Henry": 3, "Henry James": 1 }, { "COVID-19": 4, "Covid 19": 1 }];
+    for (const pair of pairs) expect(sure(pair)).toEqual([]);
   });
   it("are words that only look alike", () => {
     expect(groups({ Manchester: 5, manchester: 1, Manchster: 2 })).toMatchObject([{ to: "Manchester", spellings: [{ value: "Manchester", sure: true }, { value: "manchester", sure: true }, { value: "Manchster", sure: false }] }]);
