@@ -217,6 +217,13 @@
     display: none;
   }
 }
+/* "Compilata al 95%" needs a little more than the narrowest column has. */
+@container (max-width: 124px) {
+  :root:not([lang="en"]) .grid-facts span {
+    font-size: 12px;
+    letter-spacing: -0.015em;
+  }
+}
 .grid-grip {
   position: absolute;
   z-index: 2;

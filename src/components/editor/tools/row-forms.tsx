@@ -53,7 +53,7 @@ export function FilterForm({ desk, job, set }: FormProps<"filter">) {
       {job.test === "inList" ? (
         <ValueTicks key={job.column} desk={desk} job={job} set={set} />
       ) : withoutValue.includes(job.test) ? null : (
-        <TextLine label={days ? "Date" : "Value to compare"} value={job.value} onChange={(value) => set({ ...job, value })} inputMode={numbers ? "decimal" : undefined} day={days} />
+        <TextLine label={days ? t("Date") : t("Value to compare")} value={job.value} onChange={(value) => set({ ...job, value })} inputMode={numbers ? "decimal" : undefined} day={days} />
       )}
       <Left desk={desk} kind="doubts" title="These can be read in more than one way, so their rows stay">
         {days ? everyDay : undefined}
