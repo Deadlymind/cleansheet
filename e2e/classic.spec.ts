@@ -110,3 +110,17 @@ test("work that this browser cannot keep is not left behind", async ({ page, con
   await expect(name(page)).toHaveText("pets.csv");
   await expect(cell(page, 1, 0)).toHaveText("Rexy");
 });
+
+test("the classic design never runs two phone numbers together", async ({ page }) => {
+  const faults = listen(page);
+  await open(page, "/editor/", "classic");
+  await choose(page, "calls.csv", "Name,Phone\nAnn,555-0101 / 555-0102\nBob,(020) 7946-0123\nCem,030 / 1234567\n");
+  const said = (text: string) => page.getByRole("gridcell", { name: text, exact: true });
+  await expect(said("555-0101 / 555-0102")).toBeVisible();
+  await page.getByRole("button", { name: /^Clean phone numbers/ }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(said("02079460123")).toBeVisible();
+  await expect(said("0301234567")).toBeVisible();
+  await expect(said("555-0101 / 555-0102")).toBeVisible();
+  expect(faults).toEqual([]);
+});
