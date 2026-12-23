@@ -2,7 +2,8 @@
 
 /* 1. The washing line */
 .hero {
-  --handle: 116px;
+  /* Room for “Тягніть” between the ribs */
+  --handle: 132px;
   --row: 38px;
   --head: 52px;
   --hem: 36px;
@@ -602,7 +603,7 @@
   .hero {
     --row: 36px;
     --head: 48px;
-    --handle: 92px;
+    --handle: 112px;
   }
   .hero h1 {
     font-size: clamp(2.7rem, 13.4vw, 4.4rem);
@@ -617,11 +618,14 @@
     flex: 1 1 auto;
     padding-inline: 18px;
   }
+  .handle {
+    font-size: 16px;
+  }
   .handle::before {
-    inset-inline-start: 13px;
+    inset-inline-start: 14px;
   }
   .handle::after {
-    inset-inline-end: 13px;
+    inset-inline-end: 14px;
   }
   .track {
     margin-inline: 36px 34px;
@@ -1103,5 +1107,15 @@
     left: 0;
     width: 1300px;
     translate: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .care-label button {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .care-label .care-name {
+    font-size: 14px;
   }
 }

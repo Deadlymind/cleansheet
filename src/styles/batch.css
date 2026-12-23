@@ -377,3 +377,13 @@ body:has(.batch-out) {
     min-height: 48px;
   }
 }
+
+/* The smallest phones: “hinzufügen” and “toevoegen” in one piece */
+@media (max-width: 350px) {
+  .hanging-free {
+    padding-inline: 8px;
+  }
+  .hanging-free > span {
+    font-size: 17px;
+  }
+}

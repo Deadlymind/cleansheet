@@ -698,13 +698,24 @@ body:has(.desk) {
   .bar-name {
     font-size: 1.0625rem;
   }
+  /* The symbol stands above its word: side by side, “Herunterladen” was torn in two. */
   .dock button {
-    gap: 6px;
-    padding: 0 3px;
-    font-size: 15px;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .dock button > span {
+    white-space: nowrap;
   }
   .dock-count {
-    font-size: 13px;
+    position: absolute;
+    top: 6px;
+    inset-inline-start: calc(50% + 18px);
+    min-width: 0;
+    padding: 1px 5px;
+    font-size: 12px;
   }
 }
 
