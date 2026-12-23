@@ -57,6 +57,11 @@ html:not([lang="en"]) :where(p) {
   hyphens: auto;
   hyphenate-limit-chars: 10 4 4;
 }
+/* The visitor's own words stay whole, too: they may be in another language than the page. */
+html:not([lang="en"]) :where([data-user-content], [contenteditable], [translate="no"]:not(html)),
+html:not([lang="en"]) :where([data-user-content], [contenteditable], [translate="no"]:not(html)) * {
+  hyphens: manual;
+}
 html:not([lang="en"]) :where(button:not([aria-label]), .btn) {
   white-space: normal;
   min-width: 0;
@@ -246,6 +251,10 @@ html:not([lang="en"]) [data-slot="tabs-list"]:not(.grid) > [data-slot="tabs-trig
 }
 html:not([lang="en"]) :where(label, summary, nav a) {
   overflow-wrap: break-word;
+}
+/* A row of tabs that may grow is as high as its tabs. It was 32 px high, and the tabs hung out of it. */
+[data-slot="tabs-list"].h-auto {
+  height: auto;
 }
 /* A link that looks like a button takes a second line instead of growing wider than the page. */
 html:not([lang="en"]) :where(a[data-slot="button"]:not([aria-label])) {
