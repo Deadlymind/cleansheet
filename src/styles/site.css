@@ -95,6 +95,16 @@
 .top-pages .ld-design-row {
   display: none;
 }
+/* On a tablet the row of pages is narrow. It is a popover at every width, so language.css takes it for the menu on phones and leaves it to this file. */
+@media (min-width: 861px) and (max-width: 1050px) {
+  .top-pages a {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .top-pages a::after {
+    inset-inline: 6px;
+  }
+}
 /* In other languages the names of the pages are longer. They break between words only, and in some they take their room from the gaps. */
 @media (min-width: 861px) {
   html:not([lang="en"]) .top:has(.ld-lang) .top-pages a {
@@ -135,8 +145,7 @@
     background: var(--linen);
     border: 1.5px solid var(--line-strong);
   }
-  /* One step more weight than the small letters of language.css, which are for a row of pages on a tablet. */
-  .top .top-pages a {
+  .top-pages a {
     min-height: 52px;
     font-size: 18px;
   }
