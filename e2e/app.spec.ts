@@ -584,7 +584,13 @@ test("carries a hundred thousand rows", async ({ page }) => {
   await expect(cell(page, 99_999, 0)).toHaveText("100000");
   await looked(page);
   const looking = Date.now() - start;
-  await label(page).getByRole("button", { name: "Wash this table" }).click();
+  // Who asks for the file while the wash is still running means the clean one.
+  const { bytes } = await saved(page, async () => {
+    await label(page).getByRole("button", { name: "Wash this table" }).click();
+    await page.keyboard.press("ControlOrMeta+s");
+  });
+  const washed = bytes.toString("utf8").replace(/^\ufeff/, "").split("\r\n");
+  expect([washed.length, washed[4]]).toEqual([100_001, "4,Person 3,Leeds,2026-04-13"]);
   await expect(steps(page).getByRole("listitem").first()).toBeVisible({ timeout: 30_000 });
   await expect(table(page)).not.toHaveAttribute("data-busy", "true", { timeout: 30_000 });
   console.log(`100,000 rows: shown after ${opened} ms, looked through after ${looking} ms, washed after ${Date.now() - start} ms`);

@@ -17,12 +17,12 @@ export const faqs: readonly Question[] = [
   },
   {
     q: "Is my work still there when I come back?",
-    a: "Yes. The table and your steps are kept in this browser, and so is the table you worked on before it. They stay until you open other files or clear them on the privacy page. Nobody else can see them.",
+    a: "Yes. The table and your steps are kept in this browser, and so is the table you worked on before it. They stay until you open other files or clear them on the privacy page. On a computer that you share, clear them when you are done.",
     symbol: "spaces",
   },
   {
     q: "Which file formats are supported?",
-    a: "You can open CSV, TSV and TXT files and Excel workbooks in .xlsx, .xlsm, .xls and .ods format. The app finds out by itself whether commas, semicolons, tabs, pipes or fixed widths separate the columns. You can also paste the cells you have copied in a spreadsheet. You can export to CSV, TSV, Excel .xlsx or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
+    a: "You can open CSV, TSV and TXT files, Excel workbooks (.xlsx, .xlsm, .xls) and .ods files, or paste cells you have copied in a spreadsheet. The app finds out by itself whether commas, semicolons, tabs, pipes or fixed widths separate the columns. You can export to CSV, TSV, Excel (.xlsx) or JSON. Only tables with more than 1,048,576 rows are too long for an Excel sheet.",
     symbol: "columns",
   },
   {

@@ -66,7 +66,7 @@ export function ExportPanel({ desk }: { desk: Desk }) {
           onChange={(kind) => set({ kind })}
           options={[
             { value: "csv", label: "CSV", note: t("Opens in every program") },
-            { value: "xlsx", label: "Excel", note: t("A workbook, with numbers and dates as such") },
+            { value: "xlsx", label: "Excel", note: t("A workbook with real numbers and dates") },
             { value: "json", label: "JSON", note: t("For developers") },
           ]}
         />

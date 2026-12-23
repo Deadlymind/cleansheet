@@ -1,6 +1,7 @@
 "use client";
 /** What can be done with the open file, and what is on screen while it is done. The parts of the page get it as `desk`. */
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { faultText, tellCut } from "@/components/faults";
 import { readingNotes } from "@/components/reading-notes";
 import { countText, ruleText, stepLooks } from "@/components/steps/words";
@@ -179,13 +180,24 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
   const tick = ({ id }: Finding, on: boolean) =>
     file.setMarks(({ chosen, refused }) => ({ chosen: [...chosen.filter((one) => one !== id), ...(on ? [id] : [])], refused: [...refused.filter((one) => one !== id), ...(on ? [] : [id])] }));
   const [washing, setWashing] = useState(false);
+  /** The wash or the programme that is under way. A file that is asked for meanwhile waits for it, or it would come out as it was before. */
+  const under = useRef<Promise<void>>(Promise.resolve());
   const wash = async () => {
     const start = steps;
     setWashing(true);
     try {
       const made = await source.machine.call("wash", { ...file.marks, kinds: null, id: newId() });
       if (!made.length) return;
-      set((now) => (sheetOf(now).steps === start ? withSheet(now, { steps: checksLast([...start, ...made]) }) : now));
+      let same = false;
+      // At once, for the file that waits for it.
+      flushSync(() =>
+        set((now) => {
+          same = sheetOf(now).steps === start;
+          return same ? withSheet(now, { steps: checksLast([...start, ...made]) }) : now;
+        }),
+      );
+      // Somebody has changed the table meanwhile. It has its own stains and can be washed again.
+      if (!same) return;
       tell(t("Washed"), plural(made.length, "{count} step", "{count} steps"));
       // The button that was pressed is gone now. The keyboard goes on in the clean table.
       if (!isNarrow()) grid.current?.focus();
@@ -209,7 +221,7 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
 
   const runProgramme = async (programme: Programme) => {
     const { steps: made, missing } = await source.machine.call("fit", { programme, id: newId() });
-    change((now) => checksLast([...now, ...made]));
+    flushSync(() => change((now) => checksLast([...now, ...made])));
     closePanel();
     tell(programme.name, plural(made.length, "{count} step", "{count} steps"));
     if (missing.length) toast.warning(t("Not found: {names}", { names: new Intl.ListFormat(locale(), { type: "unit" }).format(missing) }), { id: "missing", description: t("The steps for these columns did nothing.") });
@@ -350,19 +362,6 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     tellCut(cut);
     return made;
   };
-  const makeFile = async () => [new File([await make()], cleanName, { type: typeFor(options.kind) })];
-  const downloadAs = async (name: string, produce: () => Promise<Blob>) => {
-    if (!shown || making) return;
-    setMaking(true);
-    try {
-      save(await produce(), name);
-    } catch (error) {
-      const fault = faultFrom(error);
-      toast.error(t("The file could not be made."), { id: "save", description: fault.problem === "tooLarge" ? faultText(fault) : t("There may be too little memory. Close other tabs and try again.") });
-    } finally {
-      setMaking(false);
-    }
-  };
   /** Everything the steps have done to this sheet, one line for each cell, row or column. */
   const listChanges = async (): Promise<Made> =>
     source.machine.call("changes", {
@@ -373,6 +372,28 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
       options: { ...options, kind: "csv", mark: true },
       name: base,
     });
+  /** With the steps as they are now, also when somebody asked for the file while a wash was under way. */
+  const latest = useRef({ make, listChanges });
+  useEffect(() => {
+    latest.current = { make, listChanges };
+  });
+  const makeFile = async () => {
+    await under.current;
+    return [new File([await latest.current.make()], cleanName, { type: typeFor(options.kind) })];
+  };
+  const downloadAs = async (name: string, produce: () => Promise<Blob>) => {
+    if (!shown || making) return;
+    setMaking(true);
+    try {
+      await under.current;
+      save(await produce(), name);
+    } catch (error) {
+      const fault = faultFrom(error);
+      toast.error(t("The file could not be made."), { id: "save", description: fault.problem === "tooLarge" ? faultText(fault) : t("There may be too little memory. Close other tabs and try again.") });
+    } finally {
+      setMaking(false);
+    }
+  };
   const copyTable = async () => {
     if (!shown) return;
     const text = await source.machine.call("copy", { from: 0, to: shown.rows, columns: shown.columns.map(({ id }) => id), headings: true });
@@ -429,9 +450,13 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     fix,
     isTicked,
     tick,
-    wash: () => void wash(),
+    wash: () => {
+      under.current = wash().catch(() => {});
+    },
     washing,
-    runProgramme: (programme: Programme) => void runProgramme(programme),
+    runProgramme: (programme: Programme) => {
+      under.current = runProgramme(programme).catch(() => {});
+    },
     /** One that did not come to an end is tried once more: a copy of it is not known as slow. */
     toggle: (id: string) => change((now) => (now.some((step) => step.id === id && !step.off && seen.slow.includes(step)) ? now.map((step) => (step.id === id ? { ...step } : step)) : switchStep(now, id))),
     remove: (id: string) => change((now) => removeStep(now, id)),
@@ -477,9 +502,9 @@ export function useDesk(file: OpenFile, grid: RefObject<GridHandle | null>) {
     setAllSheets,
     cleanName,
     making,
-    download: () => void downloadAs(cleanName, make),
+    download: () => void downloadAs(cleanName, () => latest.current.make()),
     /** Saves a list of what the steps have changed. */
-    saveChanges: () => void downloadAs(fileName(t("{name}-changes", { name: base }), endingFor({ ...options, kind: "csv" }), base), async () => (await listChanges()).file),
+    saveChanges: () => void downloadAs(fileName(t("{name}-changes", { name: base }), endingFor({ ...options, kind: "csv" }), base), async () => (await latest.current.listChanges()).file),
     copyTable: () => void copyTable(),
     makeFile,
   };

@@ -13,18 +13,19 @@ import { everyDay, Left } from "./left-alone";
 
 const digits = (text: string) => text.replace(/\D/g, "").slice(0, 4);
 const examples: Record<PhoneOptions["style"], string> = { world: "+12125550119", digits: "2125550119", pattern: "(212) 555-0119" };
+/** Does not name its country. */
+const bare = (value: string) => !/^\D*(?:\+|00)/.test(value);
 /** The number of a column that shows best what the options do: one from home that does not say so. */
 function typical(values: readonly string[], { home }: PhoneOptions): string {
   const phones = values.filter(looksLikePhone);
   const near = phones.filter((value) => home && cleanPhone(value, { ...phoneDefaults, home })?.startsWith(`+${home}`));
-  const bare = (value: string) => !/^\D*(?:\+|00)/.test(value);
   return near.find(bare) ?? near[0] ?? phones.find(bare) ?? "";
 }
 /** Why a cell is left alone. */
 function reason(value: string, job: PhoneOptions): string {
   if (!looksLikePhone(value)) return t("not a phone number");
   if (cleanPhone(value, { ...job, style: "world" })) return t("has more or fewer digits than your shape");
-  return job.home ? t("not a whole number from +{code}", { code: job.home }) : t("does not say its country");
+  return bare(value) && !job.home ? t("does not say its country") : t("has too few or too many digits");
 }
 
 export function PhonesForm({ desk, job, set }: FormProps<"phones">) {

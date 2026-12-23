@@ -520,6 +520,9 @@ function CellField({ text, label, onDone }: { text: string; label: string; onDon
         } else if (event.key === "Enter" && event.altKey) {
           event.preventDefault();
           event.currentTarget.setRangeText("\n", event.currentTarget.selectionStart, event.currentTarget.selectionEnd, "end");
+        } else if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)) {
+          // The file that is saved now has this text in it.
+          flushSync(() => done(value, "stay"));
         }
       }}
     />

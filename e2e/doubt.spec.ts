@@ -162,7 +162,7 @@ test("counts the cells that break a rule, here and in the next files", async ({ 
   await shoot(page, "doubt-rule-files");
 });
 
-test("keeps what stands in an open cell when the page closes", async ({ page }) => {
+test("keeps what stands in an open cell when the page closes, and saves it", async ({ page }) => {
   const problems = watch(page);
   await upload(page, file("pets.csv", "Name,Kind\nMilo,cat\nRex,dog\n"));
   await cell(page, 1, 0).dblclick();
@@ -172,6 +172,10 @@ test("keeps what stands in an open cell when the page closes", async ({ page }) 
   await looked(page);
   // It is a change like any other.
   await expect(steps(page).getByRole("listitem")).toHaveCount(1);
+  await cell(page, 0, 1).dblclick();
+  await field(page).fill("tomcat");
+  expect(await lines(page)).toEqual(["Name,Kind", "Milo,tomcat", "Rexy,dog"]);
+  await expect(field(page)).toHaveCount(0);
   expect(problems).toEqual([]);
 });
 
