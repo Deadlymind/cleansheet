@@ -107,7 +107,8 @@ export function ManyFiles() {
     setChoice(asked() ?? (kept.choice === sampleId ? basic : kept.choice));
     queue.add(kept.files.filter(({ file }) => file instanceof File));
   });
-  useNotKept(own.length > 0 && (draft.refused || !work));
+  // The files are stored together with the choices, a moment after a change.
+  useNotKept(own.length > 0 && (draft.refused || draft.pending || !work));
   const line = useRef<HTMLUListElement>(null);
   const adding = useRef<HTMLButtonElement>(null);
   /** Takes tables off the line. The button that was pressed goes with them, so the keyboard goes on at what hangs there now. */

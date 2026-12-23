@@ -5,6 +5,8 @@ import { button, type Design, listen, open, press, shows, stored } from "./both/
 import { cell, file, label, looked, steps } from "./desk";
 
 const name = (page: Page) => page.getByRole("heading", { level: 1 });
+/** From here on the page may go at any time. */
+const kept = (page: Page) => expect(page.getByText("Kept in this browser")).toBeVisible();
 const field = (page: Page) => page.getByRole("textbox", { name: /^Edit / });
 const choose = (page: Page, title: string, text: string) => page.locator('input[type="file"]').first().setInputFiles(file(title, text));
 async function openPets(page: Page): Promise<void> {
@@ -27,6 +29,7 @@ async function pressBeside(context: BrowserContext, page: Page, here: Design): P
 test("work in the new design outlives a look at the classic one", async ({ page }) => {
   const faults = listen(page);
   await openPets(page);
+  await kept(page);
   await label(page).getByRole("button", { name: "Wash this table" }).click();
   await expect(steps(page).getByRole("listitem")).toHaveCount(1);
   // Left in the middle of writing.
@@ -46,6 +49,7 @@ test("work in the new design outlives a look at the classic one", async ({ page 
 test("a table in the classic design stays open beside the new one", async ({ page, context }) => {
   const faults = listen(page);
   await openPets(page);
+  await kept(page);
   await open(page, "/editor/", "classic");
   await choose(page, "birds.csv", "Name,Kind\n Pip ,owl\nTil,crow\nTil,crow\n");
   const bird = (text: string) => page.getByRole("gridcell", { name: text, exact: true });

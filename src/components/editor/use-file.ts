@@ -14,7 +14,7 @@ import { collect, handOver } from "@/lib/hand-over";
 import { useNotKept } from "@/lib/not-kept";
 import { tableFrom } from "@/lib/pasted";
 import { keepProgramme } from "@/lib/programmes";
-import { editorKeys, fileOf as storedFile, keepFile } from "@/lib/saved";
+import { belongs, editorKeys, fileOf as storedFile, keepFile } from "@/lib/saved";
 import { faultFrom } from "@/machine/client";
 import { type Kept, type Marks, readKept, readsNow, type Widths } from "./kept";
 import { TableSource } from "./table-source";
@@ -45,9 +45,13 @@ export function useFile() {
   /** The file that was open before this one. */
   const [last, setLast] = useState<string | null>(null);
   const [unsafe, setUnsafe] = useState(false);
+  /** The files that are known to be in the browser's storage. A large one takes a while to get there. */
+  const [safe, setSafe] = useState<readonly File[]>([]);
   /** Another app or the phone's share menu has announced a file. */
   const [expected] = useState(awaited);
   const stored = useRef<Kept | null>(null);
+  /** Work whose file the browser no longer has. It waits for somebody to open the file again. */
+  const lost = useRef<Kept | null>(null);
   const begun = useRef(false);
   const ready = useRef(false);
   const arrived = useRef(false);
@@ -64,9 +68,16 @@ export function useFile() {
   const fileOf = async (work: Kept): Promise<File | null> => (work.sample ? sampleFile(work.sample) : storedFile(work));
   const keep = (file: File) =>
     keepFile(file).then(
-      () => setUnsafe(false),
+      () => {
+        setUnsafe(false);
+        setSafe((now) => (now.includes(file) ? now : [...now, file]));
+      },
       () => setUnsafe(true),
     );
+  const missFile = (work: Kept) => {
+    lost.current = work;
+    toast.error(t("{name} is no longer kept in this browser. Open the file again.", { name: work.name }));
+  };
   const open = async (file: File, { sample = null, from = null }: { sample?: SampleId | null; from?: Kept | null } = {}): Promise<boolean> => {
     setOpening(file.name);
     const language = from?.language ?? locale();
@@ -95,7 +106,7 @@ export function useFile() {
     if (!back) return;
     const file = await fileOf(back);
     if (file) await open(file, { sample: back.sample, from: back });
-    else toast.error(t("{name} is no longer kept in this browser. Open the file again.", { name: back.name }));
+    else missFile(back);
   };
   const draft = useDraft<Kept>(editorKeys.work, kept, (value) => {
     // Later on this is the work of another tab, which somebody wants to see here.
@@ -141,7 +152,9 @@ export function useFile() {
     // What is stored has to be read before it is replaced.
     await until(() => ready.current, 4000);
     await putAside();
-    if (await open(file)) return;
+    const from = lost.current && belongs(lost.current, file) ? lost.current : null;
+    lost.current = null;
+    if (await open(file, { from })) return;
     // A first file that cannot be read should not leave an empty page behind.
     if (!latest.current.opened) await open(await sampleFile("socks"), { sample: "socks" });
   };
@@ -220,6 +233,7 @@ export function useFile() {
       stored.current = null;
       return;
     }
+    if (back && !file) missFile(back);
     return openSample("socks");
   });
   useEffect(() => {
@@ -237,7 +251,9 @@ export function useFile() {
   );
 
   const refused = draft.refused || unsafe;
-  useNotKept(refused && kept !== null);
+  // The steps are noted at once when the page closes. The file cannot be, so until it is stored they would be worth nothing.
+  const storing = own !== null && !safe.includes(own);
+  useNotKept(kept !== null && (refused || storing));
 
   return {
     source,
@@ -261,9 +277,10 @@ export function useFile() {
     openTable: (table: File) => void openOwn(table),
     openCopied: () => void openCopied(),
     intake,
-    savedAt: draft.savedAt,
-    /** A change waits to be written. */
-    pending: draft.pending,
+    /** The table on the page, not an older one that is still in the storage. */
+    savedAt: kept ? draft.savedAt : null,
+    /** A change waits to be written, or the file is still on its way into the storage. */
+    pending: draft.pending || storing,
     /** The browser has no room or gives none. */
     refused,
   };

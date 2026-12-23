@@ -11,7 +11,7 @@ const filesIn = (value: unknown): File[] => (Array.isArray(value) ? value : [val
 const inside = (value: unknown): Partial<Record<string, unknown>> => (typeof value === "object" && value !== null ? value : {});
 
 type Named = { name: string; size: number };
-const belongs = (work: Partial<Record<keyof Named, unknown>>, file: File): boolean => work.name === file.name && work.size === file.size;
+export const belongs = (work: Partial<Record<keyof Named, unknown>>, file: File): boolean => work.name === file.name && work.size === file.size;
 
 /** The file that belongs to a piece of work. */
 export async function fileOf(work: Named): Promise<File | null> {

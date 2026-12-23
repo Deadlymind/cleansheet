@@ -212,3 +212,70 @@ test("opens work from the first version with the rows it was made for", async ({
   await expect(cell(page, 0, 0)).toHaveText("1002");
   await expect(cell(page, 0, 2)).toHaveText("99");
 });
+
+const pets = file("pets.csv", "Name,Kind\n Milo ,cat\nRex,dog\n");
+/** Whether the browser would ask before it leaves the page. */
+const asks = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+
+test("asks before a file is left that is still on its way into the storage", async ({ page }) => {
+  await page.goto("/editor/");
+  await looked(page);
+  await expect(page.getByText("Sample data")).toBeVisible();
+  expect(await asks(page)).toBe(false);
+  // A slow disk: the storage is busy until the test lets go of it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("loadout");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const drafts = request.result.transaction("drafts", "readwrite").objectStore("drafts");
+          const hold = () => {
+            if (!("free" in window)) drafts.count().onsuccess = hold;
+          };
+          hold();
+          resolve();
+        };
+      }),
+  );
+  await page.locator('input[type="file"]').first().setInputFiles(pets);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("pets.csv", { timeout: 20_000 });
+  await expect(page.getByText("Saving…")).toBeVisible();
+  expect(await asks(page)).toBe(true);
+  await page.evaluate(() => void Object.assign(window, { free: true }));
+  await expect(page.getByText("Kept in this browser")).toBeVisible();
+  expect(await asks(page)).toBe(false);
+  // From that word on the page may go at once.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("pets.csv", { timeout: 20_000 });
+});
+
+test("says so when the file of stored work is gone, and goes on when it is opened again", async ({ page }) => {
+  await upload(page, pets);
+  await label(page).getByRole("button", { name: "Wash this table" }).click();
+  await expect(cell(page, 0, 0)).toHaveText("Milo");
+  await expect(page.getByText("Kept in this browser")).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("loadout");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const change = request.result.transaction("drafts", "readwrite");
+          change.objectStore("drafts").delete("editor-file");
+          change.oncomplete = () => resolve();
+          change.onerror = () => reject(change.error);
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByText("pets.csv is no longer kept in this browser. Open the file again.")).toBeVisible({ timeout: 20_000 });
+  await looked(page);
+  // What is on the page now is the sample, and that is not what is kept.
+  await expect(page.getByText("Sample data")).toBeVisible();
+  await page.locator('input[type="file"]').first().setInputFiles(pets);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("pets.csv");
+  await expect(cell(page, 0, 0)).toHaveText("Milo");
+  await expect(steps(page).getByRole("listitem")).toHaveCount(1);
+});
