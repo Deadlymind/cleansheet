@@ -11,6 +11,7 @@ import { isSample, sampleFile, type SampleId } from "@/engine/sample";
 import { locale, t } from "@/i18n";
 import { readKey, toast, useDraft, useHistory, useIntake, writeKey } from "@/kit";
 import { collect, handOver } from "@/lib/hand-over";
+import { useNotKept } from "@/lib/not-kept";
 import { tableFrom } from "@/lib/pasted";
 import { keepProgramme } from "@/lib/programmes";
 import { editorKeys, fileOf as storedFile, keepFile } from "@/lib/saved";
@@ -235,6 +236,9 @@ export function useFile() {
     [source],
   );
 
+  const refused = draft.refused || unsafe;
+  useNotKept(refused && kept !== null);
+
   return {
     source,
     line,
@@ -261,7 +265,7 @@ export function useFile() {
     /** A change waits to be written. */
     pending: draft.pending,
     /** The browser has no room or gives none. */
-    refused: draft.refused || unsafe,
+    refused,
   };
 }
 export type OpenFile = ReturnType<typeof useFile>;

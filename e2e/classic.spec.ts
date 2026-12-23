@@ -1,0 +1,79 @@
+// The classic design keeps nothing, so nothing has to move from there. What counts is that no work is lost on the
+// way from one design to the other. Runs with both designs behind the real web server.
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { button, type Design, listen, open, press, shows, stored } from "./both/steps";
+import { cell, file, label, looked, steps } from "./desk";
+
+const name = (page: Page) => page.getByRole("heading", { level: 1 });
+const field = (page: Page) => page.getByRole("textbox", { name: /^Edit / });
+const choose = (page: Page, title: string, text: string) => page.locator('input[type="file"]').first().setInputFiles(file(title, text));
+async function openPets(page: Page): Promise<void> {
+  await open(page, "/editor/", "new");
+  await looked(page);
+  await choose(page, "pets.csv", "Name,Kind\n Milo ,cat\nRex,dog\n");
+  await expect(name(page)).toHaveText("pets.csv");
+  await looked(page);
+}
+/** Presses the button of a page with open work: the other design comes in a tab of its own. */
+async function pressBeside(context: BrowserContext, page: Page, here: Design): Promise<Page> {
+  const opened = context.waitForEvent("page");
+  await button(page, here).filter({ visible: true }).first().click();
+  const beside = await opened;
+  await shows(beside, here === "new" ? "classic" : "new");
+  await shows(page, here);
+  return beside;
+}
+
+test("work in the new design outlives a look at the classic one", async ({ page }) => {
+  const faults = listen(page);
+  await openPets(page);
+  await label(page).getByRole("button", { name: "Wash this table" }).click();
+  await expect(steps(page).getByRole("listitem")).toHaveCount(1);
+  // Left in the middle of writing.
+  await cell(page, 1, 0).dblclick();
+  await field(page).fill("Rexy");
+  await press(page, "new");
+  await expect(page.locator('input[type="file"]').first()).toBeAttached();
+  expect(await stored(page)).toEqual({});
+  await press(page, "classic");
+  await expect(name(page)).toHaveText("pets.csv");
+  await expect(cell(page, 1, 0)).toHaveText("Rexy");
+  await expect(cell(page, 0, 0)).toHaveText("Milo");
+  await expect(steps(page).getByRole("listitem")).toHaveCount(2);
+  expect(faults).toEqual([]);
+});
+
+test("a table in the classic design stays open beside the new one", async ({ page, context }) => {
+  const faults = listen(page);
+  await openPets(page);
+  await open(page, "/editor/", "classic");
+  await choose(page, "birds.csv", "Name,Kind\n Pip ,owl\nTil,crow\nTil,crow\n");
+  const bird = (text: string) => page.getByRole("gridcell", { name: text, exact: true });
+  await expect(bird("Til")).toHaveCount(2);
+  await page.getByRole("button", { name: /^Quick clean/ }).click();
+  await expect(bird("Til")).toHaveCount(1);
+  const beside = await pressBeside(context, page, "classic");
+  // There is the table from before, and here the one that is open.
+  await expect(name(beside)).toHaveText("pets.csv");
+  await expect(cell(beside, 1, 0)).toHaveText("Rex");
+  await expect(bird("Til")).toHaveCount(1);
+  await expect(bird("Pip")).toHaveCount(1);
+  expect(await stored(page)).toEqual({});
+  expect(faults).toEqual([]);
+});
+
+test("work that this browser cannot keep is not left behind", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException("No room", "QuotaExceededError");
+    };
+  });
+  await openPets(page);
+  await expect(page.getByText("Not kept: this browser gives the page no room")).toBeVisible();
+  await cell(page, 1, 0).dblclick();
+  await field(page).fill("Rexy");
+  await field(page).press("Enter");
+  await pressBeside(context, page, "new");
+  await expect(name(page)).toHaveText("pets.csv");
+  await expect(cell(page, 1, 0)).toHaveText("Rexy");
+});

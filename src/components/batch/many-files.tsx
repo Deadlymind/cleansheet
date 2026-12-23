@@ -18,6 +18,7 @@ import { locale, t } from "@/i18n";
 import { fileName, save, toast, useCommands, useDraft, useIntake } from "@/kit";
 import { amount, counted } from "@/lib/figures";
 import { collect } from "@/lib/hand-over";
+import { useNotKept } from "@/lib/not-kept";
 import { usePastedTable } from "@/lib/pasted";
 import { keepProgramme, onProgrammes, savedProgrammes } from "@/lib/programmes";
 import { suggestForSociety } from "@/lib/society";
@@ -106,6 +107,7 @@ export function ManyFiles() {
     setChoice(asked() ?? (kept.choice === sampleId ? basic : kept.choice));
     queue.add(kept.files.filter(({ file }) => file instanceof File));
   });
+  useNotKept(own.length > 0 && (draft.refused || !work));
   const line = useRef<HTMLUListElement>(null);
   const adding = useRef<HTMLButtonElement>(null);
   /** Takes tables off the line. The button that was pressed goes with them, so the keyboard goes on at what hangs there now. */
