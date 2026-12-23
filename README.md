@@ -4,6 +4,10 @@
 
 A free online CSV and Excel cleaner that runs entirely in the browser. There is no backend, database, authentication or paid API: files are parsed, cleaned and exported on the user's device.
 
+## Two designs
+
+Two designs of this app live at the same address: the classic one, which visitors see first, and the new one. The button in the header changes between them, and a cookie remembers the choice. This branch holds the classic design; the new one is in the branch [`new-design`](https://github.com/Deadlymind/cleansheet/tree/new-design). `.github/workflows/publish.yml` builds both and publishes them together, and `src/design/` explains how the change works.
+
 ## Features
 
 - **Open files**: drag and drop or browse. Supports CSV, TSV and TXT (the delimiter is detected automatically) and Excel `.xlsx`, `.xlsm`, `.xls` and `.ods`, up to 100 MB.
