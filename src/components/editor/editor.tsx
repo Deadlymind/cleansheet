@@ -51,6 +51,7 @@ import {
 } from "@/lib/data/transforms";
 import type { Dataset, TransformResult } from "@/lib/data/types";
 import { takePendingFile } from "@/lib/pending-file";
+import { cn } from "@/lib/utils";
 import { ConfirmDialog, type ConfirmRequest } from "./confirm-dialog";
 import { DataGrid } from "./data-grid";
 import { ExportDialog } from "./export-dialog";
@@ -387,7 +388,8 @@ export function Editor() {
       />
 
       {/* Top bar */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 sm:gap-3 sm:px-4">
+      {/* With a table open the bar is full. The design button takes its room from the gaps, and very small phones do without it here. */}
+      <header className={cn("flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 sm:gap-3 sm:px-4", dataset && "sm:max-[1240px]:gap-x-2.5!")}>
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight" aria-label="CleanSheet home">
           <LogoMark />
           <span className="hidden text-[15px] md:inline">CleanSheet</span>
@@ -425,7 +427,7 @@ export function Editor() {
           </>
         )}
 
-        <div className="ms-auto flex items-center gap-0 sm:gap-1">
+        <div className={cn("ms-auto flex items-center gap-0 sm:gap-1", dataset && "max-[375px]:[&_.ld-design]:hidden! sm:max-[1240px]:gap-0!")}>
           {dataset && (
             <>
               <Tooltip>
