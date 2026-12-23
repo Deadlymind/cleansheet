@@ -36,9 +36,12 @@ export function parsePrefixList(input: string): string[] {
 
 const EXTENSION_RE = /\s*(?:ext\.?|extension|x|#)\s*(\d{1,6})\s*$/i;
 
+/** "555-0101 / 555-0102": read in one go, two numbers make a third one. In "030 / 1234567" only the area code is held apart. */
+const isSeveral = (text: string): boolean => text.split(/[\r\n/;,|]+/).filter((part) => part.replace(/\D/g, "").length >= 7).length > 1;
+
 /**
  * Normalises a phone number to digits only, optionally removing country
- * codes. Values without any digits are returned unchanged. Leading zeros are
+ * codes. Values without any digits or with two numbers are returned unchanged. Leading zeros are
  * always preserved because the value never passes through a number type.
  */
 export function cleanPhoneValue(raw: string, options: PhoneOptions): string {
@@ -57,7 +60,7 @@ export function cleanPhoneValue(raw: string, options: PhoneOptions): string {
   main = main.replace(/\(\s*0\s*\)/g, "");
 
   let digits = main.replace(/\D/g, "");
-  if (digits === "") return raw;
+  if (digits === "" || isSeveral(main)) return raw;
 
   let international = /^\s*\+/.test(main);
   if (!international && digits.startsWith("00") && digits.length > 8) {
