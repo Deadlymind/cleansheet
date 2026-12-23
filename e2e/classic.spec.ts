@@ -62,6 +62,35 @@ test("a table in the classic design stays open beside the new one", async ({ pag
   expect(faults).toEqual([]);
 });
 
+test("the bar of the classic editor is no higher with the button, also beside an open table", async ({ page }) => {
+  const higher: string[] = [];
+  for (const language of ["en", "de", "ru", "ar"]) {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await open(page, `/editor/?lang=${language}`, "classic");
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await page.getByRole("button", { name: /\.xlsx/ }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    for (const width of [344, 360, 390, 640, 768, 900, 960, 1024, 1060, 1180, 1240, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const [now, before] = await page.evaluate(() => {
+        const bar = document.querySelector("header") as HTMLElement;
+        const button = bar.querySelector(".ld-design") as HTMLElement;
+        const group = button.parentElement as HTMLElement;
+        const now = bar.getBoundingClientRect().height;
+        // As it was before there was a button, with its wider gaps.
+        button.style.setProperty("display", "none", "important");
+        if (innerWidth >= 640) for (const [part, gap] of [[bar, "12px"], [group, "4px"]] as const) part.style.setProperty("column-gap", gap, "important");
+        const before = bar.getBoundingClientRect().height;
+        button.style.removeProperty("display");
+        for (const part of [bar, group]) part.style.removeProperty("column-gap");
+        return [now, before];
+      });
+      if (now > before) higher.push(`${language} ${width}: ${before} to ${now}`);
+    }
+  }
+  expect(higher).toEqual([]);
+});
+
 test("work that this browser cannot keep is not left behind", async ({ page, context }) => {
   await page.addInitScript(() => {
     IDBFactory.prototype.open = () => {
