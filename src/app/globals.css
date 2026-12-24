@@ -169,3 +169,14 @@
     font-size: 10.5px;
   }
 }
+
+/* The names of the figures stay whole on small phones. */
+@media (max-width: 345px) {
+  html:not([lang="en"]) .grid > .bg-background > .uppercase {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  html:not([lang="en"]) .grid > .bg-background {
+    padding-inline: 8px;
+  }
+}
