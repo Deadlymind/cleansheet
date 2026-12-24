@@ -1119,3 +1119,17 @@
     font-size: 14px;
   }
 }
+
+/* Outside English the names on the care label of three columns stay whole. */
+@media (min-width: 620px) and (max-width: 760px) {
+  html:not([lang="en"]) .care-label li button {
+    gap: 0 6px;
+    padding-inline: 2px 4px;
+  }
+  html:not([lang="en"]) .care-label .care-name {
+    font-size: 14.5px;
+  }
+  html:not([lang="en"]) .care-label .care-count {
+    font-size: 13.5px;
+  }
+}
